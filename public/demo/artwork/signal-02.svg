@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-labelledby="title description">
+  <title id="title">Crossing ribbons</title>
+  <desc id="description">Green ribbons cross a dark circular stage.</desc>
+  <rect width="800" height="800" rx="96" fill="#090d12"/>
+  <circle cx="400" cy="400" r="274" fill="#101923" stroke="#24333d" stroke-width="8"/>
+  <path d="M152 556C251 444 285 243 400 202c115 41 149 242 248 354" fill="none" stroke="#7cf2c8" stroke-width="54" stroke-linecap="round"/>
+  <path d="M152 244c99 112 133 313 248 354 115-41 149-242 248-354" fill="none" stroke="#3cae89" stroke-width="54" stroke-linecap="round" opacity=".72"/>
+  <circle cx="400" cy="400" r="54" fill="#ffbd5b"/>
+</svg>

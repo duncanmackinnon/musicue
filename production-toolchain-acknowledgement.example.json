@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "scope": "NONCOMMERCIAL_DRAFT_STAGING_ONLY",
+  "reviewedAt": "REPLACE_WITH_CURRENT_UTC_ISO_TIMESTAMP",
+  "reviewedBy": "REPLACE_WITH_REVIEWER_NAME",
+  "acknowledgement": "I reviewed the recorded CC-BY-NC-4.0 identifier and will limit this import to noncommercial draft staging; this is not public-use authorization.",
+  "model": {
+    "family": "MuScriptor",
+    "recordedLicenseIdentifier": "CC-BY-NC-4.0",
+    "noncommercialRestrictionAcknowledged": true
+  },
+  "renderer": {
+    "fluidsynthVersion": "2.6.0",
+    "fluidsynthDistributionUrl": "https://github.com/FluidSynth/fluidsynth/releases/download/v2.6.0/fluidsynth-v2.6.0-win10-x64-cpp11.zip",
+    "fluidsynthArchiveSha256": "817262deacaa748edb3af6731dffe1766b00146790becfccc949a9f701e76681",
+    "fluidsynthExecutableSha256": "08c72384a47f67b0c5be9ee8c88b1f0b6afe39a8217ed2adb83a88b41c051632",
+    "soundfontName": "MuseScore_General.sf2",
+    "soundfontSourceUrl": "https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf2",
+    "soundfontSha256": "ee51d2c4b1525e70f19a45909c4fd7a2e26d91d115fa89dbf5a6bc413d8b9bf3",
+    "soundfontLicenseIdentifier": null,
+    "soundfontLicenseReviewPending": true
+  },
+  "publicUseAuthorized": false,
+  "legalConclusionRecorded": false
+}

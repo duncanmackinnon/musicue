@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "musicue-symbolic-recreation"
+version = "0.1.0"
+description = "Atomic local MuScriptor audio-to-MIDI runner for MusiCue"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+  "mido==1.3.3",
+  "muscriptor==0.3.0",
+  "numpy==1.26.4",
+  "soundfile==0.14.0",
+  "torch>=2.0",
+]
+
+[project.scripts]
+musicue-transcribe = "symbolic_recreation.cli:main"
+musicue-transcribe-multipass = "symbolic_recreation.multipass_cli:main"
+musicue-transcribe-hybrid = "symbolic_recreation.hybrid_cli:main"
+musicue-render = "symbolic_recreation.render_cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest==9.0.3",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cu128", marker = "sys_platform == 'win32'" },
+]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["symbolic_recreation"]

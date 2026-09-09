@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-labelledby="title description">
+  <title id="title">Echoing bells</title>
+  <desc id="description">Cyan bell shapes echo across a dark field.</desc>
+  <rect width="800" height="800" rx="96" fill="#090d12"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M142 512h190c-26-34-39-78-39-132 0-88-42-137-97-137s-97 49-97 137c0 54-13 98-39 132h82" stroke="#5ee8ff" stroke-width="28" opacity=".38"/>
+    <path d="M329 512h190c-26-34-39-78-39-132 0-88-42-137-97-137s-97 49-97 137c0 54-13 98-39 132h82" stroke="#5ee8ff" stroke-width="28" opacity=".68"/>
+    <path d="M516 512h190c-26-34-39-78-39-132 0-88-42-137-97-137s-97 49-97 137c0 54-13 98-39 132h82" stroke="#7cf2c8" stroke-width="28"/>
+  </g>
+  <g fill="#ffbd5b"><circle cx="196" cy="550" r="18"/><circle cx="383" cy="550" r="18"/><circle cx="570" cy="550" r="18"/></g>
+</svg>

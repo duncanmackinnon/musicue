@@ -1,0 +1,201 @@
+import type { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  requireAnonymousSession: vi.fn(),
+  consumeRateLimit: vi.fn(),
+  parseMediaGrant: vi.fn(),
+  mediaGrantAuthorization: vi.fn(),
+  findFirst: vi.fn(),
+  storageGet: vi.fn(),
+  arrangementRightsPermitPlayerAccess: vi.fn(),
+  currentPlayerRevisionWhere: vi.fn(),
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/server/session", () => ({
+  requireAnonymousSession: mocks.requireAnonymousSession,
+}));
+vi.mock("@/lib/server/rate-limit", () => ({
+  consumeRateLimit: mocks.consumeRateLimit,
+}));
+vi.mock("@/lib/server/tokens", () => ({
+  parseMediaGrant: mocks.parseMediaGrant,
+  mediaGrantAuthorization: mocks.mediaGrantAuthorization,
+}));
+vi.mock("@/lib/server/db", () => ({
+  database: async () => ({ attempt: { findFirst: mocks.findFirst } }),
+}));
+vi.mock("@/lib/server/storage", () => ({
+  mediaStorage: () => ({ get: mocks.storageGet }),
+}));
+vi.mock("@/lib/server/publication-access", () => ({
+  arrangementRightsPermitPlayerAccess: mocks.arrangementRightsPermitPlayerAccess,
+  currentPlayerRevisionWhere: mocks.currentPlayerRevisionWhere,
+}));
+
+import { GET } from "./route";
+
+type MediaAssetOverrides = Partial<{
+  quarantined: boolean;
+  storageKind: string;
+  contentType: string;
+  bytes: number;
+}>;
+
+function attemptWithAsset(overrides: MediaAssetOverrides = {}) {
+  return {
+    id: "attempt-1",
+    sessionId: "session-1",
+    version: 3,
+    status: "ACTIVE",
+    revealedCount: 1,
+    revision: {
+      arrangement: { status: "PUBLISHED", song: { rights: { status: "ORIGINAL" } } },
+      stems: [{
+        slot: 1,
+        mediaAsset: {
+          storageKey: "catalogue/song/drums.wav",
+          quarantined: false,
+          storageKind: "FILESYSTEM",
+          contentType: "audio/wav",
+          bytes: 4,
+          ...overrides,
+        },
+      }],
+    },
+  };
+}
+
+function request() {
+  return new Request("http://localhost/api/media/grant-1") as NextRequest;
+}
+
+const context = { params: Promise.resolve({ grant: "grant-1" }) };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("MEDIA_STORAGE", "filesystem");
+  mocks.requireAnonymousSession.mockResolvedValue({ id: "session-1" });
+  mocks.consumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 3600 });
+  mocks.parseMediaGrant.mockReturnValue({
+    kind: "media",
+    sessionId: "session-1",
+    attemptId: "attempt-1",
+    slot: 1,
+    version: 3,
+    exp: 9_999_999_999,
+  });
+  mocks.mediaGrantAuthorization.mockReturnValue("AUTHORIZED");
+  mocks.findFirst.mockResolvedValue(attemptWithAsset());
+  mocks.storageGet.mockResolvedValue({
+    body: new Uint8Array([1, 2, 3, 4]),
+    contentType: "audio/wav",
+    size: 4,
+  });
+  mocks.arrangementRightsPermitPlayerAccess.mockReturnValue(true);
+  mocks.currentPlayerRevisionWhere.mockReturnValue({});
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("GET /api/media/[grant]", () => {
+  it("enforces the database-backed hourly session limit before grant parsing", async () => {
+    mocks.consumeRateLimit.mockResolvedValue({ allowed: false, retryAfterSeconds: 917 });
+
+    const response = await GET(request(), context);
+
+    expect(mocks.consumeRateLimit).toHaveBeenCalledWith({
+      principal: "session-1",
+      action: "media-stream",
+      limit: 120,
+      windowSeconds: 3600,
+    });
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("917");
+    expect(mocks.parseMediaGrant).not.toHaveBeenCalled();
+    expect(mocks.findFirst).not.toHaveBeenCalled();
+    expect(mocks.storageGet).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["quarantined media", { quarantined: true }, "filesystem"],
+    ["Blob metadata under filesystem configuration", { storageKind: "BLOB" }, "filesystem"],
+    ["filesystem metadata under Blob configuration", { storageKind: "FILESYSTEM" }, "blob"],
+  ])("rejects %s before private storage is read", async (_label, overrides, mediaStorage) => {
+    vi.stubEnv("MEDIA_STORAGE", mediaStorage);
+    mocks.findFirst.mockResolvedValue(attemptWithAsset(overrides));
+
+    const response = await GET(request(), context);
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: "MEDIA_UNAVAILABLE", message: "Audio stem is unavailable" },
+    });
+    expect(mocks.storageGet).not.toHaveBeenCalled();
+  });
+
+  it("rejects a grant when its revision has been revoked from private play", async () => {
+    const revisionAccess = {
+      OR: [{ publishedAt: { not: null } }, {
+        selectable: true,
+        sourceFingerprint: { not: null },
+        arrangement: { status: "PRIVATE" },
+      }],
+    };
+    mocks.currentPlayerRevisionWhere.mockReturnValue(revisionAccess);
+    mocks.findFirst.mockResolvedValue(null);
+
+    const response = await GET(request(), context);
+
+    expect(mocks.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        id: "attempt-1",
+        sessionId: "session-1",
+        revision: revisionAccess,
+      },
+    }));
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({
+      error: {
+        code: "FORBIDDEN",
+        message: "Media grant is no longer authorized",
+      },
+    });
+    expect(mocks.storageGet).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["size", { size: 5, contentType: "audio/wav" }],
+    ["content type", { size: 4, contentType: "application/octet-stream" }],
+  ])("rejects a storage-result %s mismatch", async (_label, stored) => {
+    mocks.storageGet.mockResolvedValue({ body: new Uint8Array([1, 2, 3, 4]), ...stored });
+
+    const response = await GET(request(), context);
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: "MEDIA_UNAVAILABLE", message: "Audio stem is unavailable" },
+    });
+  });
+
+  it("streams with the recorded media headers after every integrity check passes", async () => {
+    mocks.findFirst.mockResolvedValue(attemptWithAsset({ contentType: "audio/x-wav" }));
+    mocks.storageGet.mockResolvedValue({
+      body: new Uint8Array([1, 2, 3, 4]),
+      contentType: "audio/x-wav",
+      size: 4,
+    });
+
+    const response = await GET(request(), context);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("audio/x-wav");
+    expect(response.headers.get("Content-Length")).toBe("4");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
+  });
+});

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">MusiCue segmented signal ring</title>
+  <rect width="512" height="512" fill="#080b14"/>
+  <circle cx="256" cy="256" r="178" fill="#121827"/>
+  <g fill="none" stroke-linecap="round" stroke-width="44">
+    <path d="M256 114a142 142 0 0 1 100.4 41.6" stroke="#4fe1b0"/>
+    <path d="M379 185a142 142 0 0 1 0 142" stroke="#3a4b69"/>
+    <path d="M356.4 356.4A142 142 0 0 1 256 398" stroke="#3a4b69"/>
+    <path d="M220.5 393.5A142 142 0 0 1 126 306.5" stroke="#3a4b69"/>
+    <path d="M119 220.5a142 142 0 0 1 66-87.2" stroke="#3a4b69"/>
+  </g>
+  <circle cx="256" cy="256" r="32" fill="#4fe1b0"/>
+</svg>

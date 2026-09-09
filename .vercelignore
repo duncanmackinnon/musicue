@@ -1,0 +1,18 @@
+# Direct Vercel CLI deployments use this explicit upload allowlist. Keep it
+# narrow: local recordings, generated stems, databases, secrets, Python
+# environments, test artifacts, and workstation tooling must never enter an
+# upload archive even when they are also covered by .gitignore.
+*
+
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!next.config.ts
+!postcss.config.mjs
+!tsconfig.json
+!vercel.json
+
+!src/
+!src/**
+!public/
+!public/**

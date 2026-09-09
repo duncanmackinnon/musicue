@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#080b14" />
+    <title>Reconnect · MusiCue</title>
+    <style>
+      :root { color-scheme: dark; font-family: Arial, sans-serif; background: #080b14; color: #f6f7fb; }
+      * { box-sizing: border-box; }
+      body { min-height: 100dvh; margin: 0; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 0%, rgb(79 225 176 / 12%), transparent 28rem), #080b14; }
+      main { width: min(100%, 460px); padding: 36px 28px; border: 1px solid #29354c; border-radius: 24px; background: #121827; text-align: center; box-shadow: 0 22px 80px rgb(0 0 0 / 35%); }
+      svg { width: 64px; color: #4fe1b0; }
+      h1 { margin: 22px 0 0; font-size: clamp(2rem, 8vw, 3rem); line-height: 1.05; letter-spacing: -0.045em; }
+      p { margin: 14px auto 0; max-width: 34ch; color: #a8b3cf; font-size: 1.05rem; line-height: 1.6; }
+      button { min-height: 52px; margin-top: 28px; border: 1px solid #4fe1b0; border-radius: 10px; padding: 0 24px; background: #4fe1b0; color: #04120d; font: inherit; font-weight: 700; cursor: pointer; }
+      button:focus-visible { outline: 3px solid #6de7ff; outline-offset: 3px; }
+      .eyebrow { color: #4fe1b0; font-size: .75rem; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none">
+        <path d="M20 4a16 16 0 0 1 11.31 4.69" stroke="currentColor" stroke-width="5" stroke-linecap="round" />
+        <path d="M33.86 12a16 16 0 0 1 0 16M31.31 31.31A16 16 0 0 1 20 36M16 35.49A16 16 0 0 1 5.36 25.66M4.51 16A16 16 0 0 1 12 6.14" stroke="currentColor" stroke-opacity=".28" stroke-width="5" stroke-linecap="round" />
+        <circle cx="20" cy="20" r="3.5" fill="currentColor" />
+      </svg>
+      <p class="eyebrow">Signal interrupted</p>
+      <h1>Reconnect to keep listening.</h1>
+      <p>Gameplay and audio stay network-only to protect each answer. Your current attempt will be waiting when the signal returns.</p>
+      <button type="button" onclick="location.reload()">Try reconnecting</button>
+    </main>
+  </body>
+</html>

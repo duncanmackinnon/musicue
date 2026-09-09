@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-labelledby="title description">
+  <title id="title">Rising signal</title>
+  <desc id="description">Amber arcs rise through mint bars on a dark stage.</desc>
+  <rect width="800" height="800" rx="96" fill="#090d12"/>
+  <g fill="#7cf2c8">
+    <rect x="132" y="490" width="76" height="176" rx="38" opacity=".38"/>
+    <rect x="250" y="402" width="76" height="264" rx="38" opacity=".58"/>
+    <rect x="368" y="300" width="76" height="366" rx="38" opacity=".78"/>
+    <rect x="486" y="198" width="76" height="468" rx="38"/>
+  </g>
+  <g fill="none" stroke="#ffbd5b" stroke-width="26" stroke-linecap="round">
+    <path d="M156 367a244 244 0 0 1 488 0" opacity=".34"/>
+    <path d="M223 367a177 177 0 0 1 354 0" opacity=".64"/>
+    <path d="M300 367a100 100 0 0 1 200 0"/>
+  </g>
+</svg>

@@ -1,0 +1,209 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+  SESSION_SECRET: musicue-ci-session-secret-with-more-than-32-characters
+  TOKEN_HASH_SECRET: musicue-ci-token-hash-secret-with-more-than-32-characters
+  PUZZLE_TIME_ZONE: UTC
+  MEDIA_STORAGE: filesystem
+  MEDIA_ROOT: var/media
+  NEXT_PUBLIC_APP_URL: http://localhost:3100
+
+jobs:
+  sqlite:
+    name: SQLite / static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_KIND: sqlite
+      DATABASE_URL: file:./prisma/ci.db
+      RUN_DB_INTEGRATION: "1"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.4
+
+      - name: Install Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check deployment repository contract
+        run: pnpm deploy:check
+
+      - name: Generate Prisma clients
+        run: pnpm db:generate
+
+      - name: Check generated files are committed
+        run: >-
+          git diff --exit-code --
+          prisma/sqlite/schema.prisma
+          prisma/postgresql/schema.prisma
+          src/lib/server/generated
+
+      - name: Generate deterministic demo audio
+        run: pnpm audio:generate
+
+      - name: Prepare and seed SQLite
+        env:
+          ALLOW_DEMO_CATALOGUE: "true"
+        run: |
+          pnpm db:push
+          pnpm db:seed
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit and SQLite integration tests
+        run: pnpm test
+
+      - name: Production build
+        run: pnpm build
+
+  postgresql:
+    name: PostgreSQL migrations / integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_KIND: postgresql
+      POSTGRES_URL: postgresql://musicue:musicue@127.0.0.1:5432/musicue?schema=public
+      RUN_DB_INTEGRATION: "1"
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: musicue
+          POSTGRES_USER: musicue
+          POSTGRES_PASSWORD: musicue
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U musicue -d musicue"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.4
+
+      - name: Install Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check and generate provider schemas
+        run: |
+          pnpm exec tsx scripts/generate-prisma-schemas.ts --check
+          pnpm db:generate
+
+      - name: Deploy checked PostgreSQL migrations
+        run: pnpm exec prisma migrate deploy --schema prisma/postgresql/schema.prisma
+
+      - name: Verify migration and schema parity
+        run: >-
+          pnpm exec prisma migrate diff
+          --from-config-datasource
+          --to-schema prisma/postgresql/schema.prisma
+          --exit-code
+
+      - name: Generate and seed demonstrations
+        env:
+          ALLOW_DEMO_CATALOGUE: "true"
+        run: |
+          pnpm audio:generate
+          pnpm db:seed
+
+      - name: PostgreSQL integration tests
+        run: pnpm test
+
+  e2e:
+    name: Playwright / Chromium
+    needs: sqlite
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DATABASE_KIND: sqlite
+      DATABASE_URL: file:./var/test/musicue-e2e.db
+      MEDIA_ROOT: var/test/media-e2e
+      E2E_ADMIN_PASSWORD: musicue-ci-admin-password
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.4
+
+      - name: Install Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma clients
+        run: pnpm db:generate
+
+      - name: Configure test administrator
+        shell: bash
+        run: echo "ADMIN_PASSWORD_HASH=$(pnpm exec tsx scripts/hash-admin-password.ts "$E2E_ADMIN_PASSWORD")" >> "$GITHUB_ENV"
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Browser tests
+        run: >-
+          pnpm test:e2e --
+          --project=chromium
+          --project=mobile-chromium
+          --pass-with-no-tests
+
+      - name: Upload browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-diagnostics
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
+          retention-days: 7
