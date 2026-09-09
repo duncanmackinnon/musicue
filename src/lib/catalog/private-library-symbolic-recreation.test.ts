@@ -1230,6 +1230,9 @@ describe("symbolic recreation profiles", () => {
         },
       },
     });
+    await expect(runSymbolicRecreation(runOptions, { runProcess }))
+      .rejects.toThrow("classification still needs review");
+    expect(runProcess).toHaveBeenCalledTimes(2);
     await expect(approveMidiClassificationReview({
       directory: reviews[0]!.directory,
       reviewedBy: "Fixture reviewer",

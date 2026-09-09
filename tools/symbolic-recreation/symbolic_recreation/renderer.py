@@ -7,6 +7,7 @@ import math
 import os
 import shutil
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -54,6 +55,7 @@ BITS_PER_SAMPLE = 24
 TARGET_PEAK = 0.95
 MIN_ROLE_PEAK = 1e-6
 MIN_ROLE_RMS = 1e-8
+ATOMIC_REPLACE_RETRY_DELAYS_SECONDS = (0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2)
 
 
 def _timestamp() -> str:
@@ -70,6 +72,23 @@ def _write_bytes_durably(path: Path, payload: bytes) -> None:
 def _write_json_durably(path: Path, value: dict[str, Any]) -> None:
     payload = json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     _write_bytes_durably(path, payload.encode("utf-8"))
+
+
+def _replace_directory_atomically(source: Path, destination: Path) -> None:
+    """Tolerate short-lived Windows scanner/indexer handles without weakening atomicity."""
+    for attempt in range(len(ATOMIC_REPLACE_RETRY_DELAYS_SECONDS) + 1):
+        try:
+            os.replace(source, destination)
+            return
+        except OSError as error:
+            transient = (
+                isinstance(error, PermissionError)
+                or error.errno in {13, 16}
+                or getattr(error, "winerror", None) in {5, 32, 33}
+            )
+            if not transient or attempt == len(ATOMIC_REPLACE_RETRY_DELAYS_SECONDS):
+                raise
+            time.sleep(ATOMIC_REPLACE_RETRY_DELAYS_SECONDS[attempt])
 
 
 def _input_receipt(path: Path, *, midi_format: int, track_count: int, ticks: int) -> dict[str, Any]:
@@ -123,7 +142,7 @@ def _atomic_classification_receipt(
     try:
         receipt_path = staging / CLASSIFICATION_RECEIPT_FILE
         _write_json_durably(receipt_path, receipt)
-        os.replace(staging, output_path)
+        _replace_directory_atomically(staging, output_path)
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)
         raise
@@ -391,7 +410,7 @@ def run_render(
         validate_render_receipt(receipt)
         _write_json_durably(staging / RENDER_RECEIPT_FILE, receipt)
         validate_render_receipt_files(receipt, staging)
-        os.replace(staging, output_path)
+        _replace_directory_atomically(staging, output_path)
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)
         raise

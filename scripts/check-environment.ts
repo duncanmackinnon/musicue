@@ -129,6 +129,12 @@ function checkEnvironment(target: Target): void {
     requireSecret("TOKEN_HASH_SECRET");
     if (value("ADMIN_PASSWORD_HASH")) pass("ADMIN_PASSWORD_HASH is present");
     else warn("ADMIN_PASSWORD_HASH is empty; administrator login will always fail");
+    if (!value("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE")
+      || value("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE") === "false") {
+      pass("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE is disabled locally");
+    } else {
+      fail("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE must be false or unset in local development");
+    }
     const localYoutubeKey = value("YOUTUBE_API_KEY");
     if (!localYoutubeKey) {
       warn("YOUTUBE_API_KEY is empty; YouTube verification and corpus pulls will fail");
@@ -216,6 +222,17 @@ function checkEnvironment(target: Target): void {
     ] as const) {
       if (!value(flag) || value(flag) === "false") pass(`${flag} is disabled`);
       else fail(`${flag} must be false or unset outside local development`);
+    }
+
+    const hostedOperatorMode = value("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE");
+    if (!hostedOperatorMode || hostedOperatorMode === "false") {
+      pass("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE is disabled");
+    } else if (hostedOperatorMode !== "true") {
+      fail("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE must be exactly true, false, or unset");
+    } else if (target !== "production") {
+      fail("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE may be enabled only for Production");
+    } else {
+      pass("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE enables admin-cookie-scoped Production playback");
     }
 
     for (const localOnly of [

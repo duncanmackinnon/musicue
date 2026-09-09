@@ -99,6 +99,7 @@ The application fails closed on Vercel unless PostgreSQL and private Blob storag
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` | Exact canonical HTTPS origin | Public | Metadata URLs and local private-mode gate |
 | `ALLOW_DEMO_CATALOGUE` | `false` except isolated automated tests | Must be `false` or unset | No | Enables deterministic test fixtures only |
 | `PRIVATE_LIBRARY_MODE` | Optional `true` under the strict local gate | Must be `false` or unset | No | Enables local, publication-blocked arrangements |
+| `PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE` | Must be `false` or unset | Optional `true` in Production only | No | Lets a valid 12-hour administrator session play `PRIVATE`/`INTERNAL_TESTING` arrangements without publishing them |
 | `PRIVATE_LIBRARY_IGNORE_VIEW_THRESHOLDS` | Optional `true` with private mode | Must be `false` or unset | No | Waives only bulk local-library view floors |
 | `PRIVATE_LIBRARY_SOURCE_ROOT` | `var/source-audio/private` | Do not set | No | Local source recordings only |
 | `MUSICUE_DEMUCS_MODEL` | `htdemucs_ft` | Do not set | No | Local source-separation model |
@@ -351,6 +352,13 @@ pnpm library:recreate:batch -- --video-id addABbm5VPo
 
 The setup pins the Git commit and verifies all four model files, including the
 31 MB weights file (`sha256:9e5105215ec8bdee5ebba57c2eef8655a310de99da9f3169b3f857e2185ab464`).
+Its Windows runtime is fixed to Python 3.10, TensorFlow/Keras 2.10, and the
+minimal drum-only dependency set. The installer verifies a clean checkout and
+copies exact Git-object bytes without executing Omnizart's dependency-mutating
+upstream `setup.py`. Allow roughly 2 GB of final disk space and up to 2.5 GB
+during the first install. Omnizart's three beat estimators run serially with a
+single thread each to avoid multiplying TensorFlow/madmom memory on Windows;
+the consensus calculation and model output are otherwise unchanged.
 The [published Omnizart evaluation](https://github.com/Music-and-Culture-Technology-Lab/omnizart/blob/bcd8cb44d4da66ce87df10b6abee5c35a8cc2886/paper.md#drum-transcription)
 reports 74% note-level F1 on ENST and 71% on MDB-Drums. The adapter accepts only
 the official three-class output and maps it
@@ -427,6 +435,22 @@ files readable, and a retry creates a new run directory without overwriting the
 earlier failure ledger; normal hash-verified recreation resume behavior is
 unchanged. `--report-root var/...` can relocate the ledger only within the
 project's ignored `var/` tree.
+
+To resume the entire remaining workflow with one command, use:
+
+```powershell
+pnpm library:finish
+```
+
+This is the normal command for completing the corpus. It skips and verifies
+finished recreations, installs the pinned renderer plus drum/vocal rescue tools
+when missing, retries unfinished songs sequentially, refreshes resumable
+catalogue evidence, and creates the catalogue and progressive-listening review
+queues. A temporary network or per-song failure is retained in the normal
+private run ledger; rerun the same command to continue. It never guesses an
+ambiguous identity or MIDI role, records a listening approval, uploads, imports,
+schedules, or publishes content. Use `pnpm library:finish -- --help` for the few
+optional repair and diagnostic flags.
 
 #### Resolve a genuinely ambiguous MIDI role
 
@@ -708,6 +732,62 @@ author reportedly spends roughly one to three hours per song in Logic Pro.
 SQLite/filesystem processes. Never enable it in Vercel. `setup:content` changes
 the flag only after successful seeding; restart `pnpm dev` afterward.
 
+For an intentionally private, single-operator Production deployment, keep
+`PRIVATE_LIBRARY_MODE=false` and set `PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE=true`
+in the Vercel **Production** scope only. This does not publish an arrangement:
+its status remains `PRIVATE`, its revision keeps `publishedAt` unset, and its
+rights remain `INTERNAL_TESTING`. The private branch is added to player queries
+only while the same browser has a valid encrypted administrator cookie from
+`/admin/login`; writes additionally require a same-origin request. Signing out
+or allowing the 12-hour cookie to expire immediately conceals catalogue rows,
+attempt results, artwork, and audio grants without destroying the attempt.
+Vercel Deployment Protection is useful defense in depth, but is not used as the
+application authorization check.
+
+To fill that hosted operator-only library directly from the verified hybrid
+recreations without creating a second 660 MiB bundle, use the dedicated profile
+and run the read-only plan first:
+
+```powershell
+pnpm library:host -- plan --env-file .env.production-import.local
+pnpm library:host -- apply --env-file .env.production-import.local
+```
+
+Add `--limit 1` for a resumable smoke import or `--video-id 0J2QdDbelmY` for one
+exact track. Filtered applies are deliberately additive: they keep every other
+existing managed playable revision in the pack and schedule. Only a successful,
+unfiltered apply is an authoritative inventory reconciliation; it retires
+managed revisions omitted from the current eligible corpus without deleting or
+rewriting attempted history. If any item fails, that run also stays additive so
+it can be resumed safely. The command accepts only catalogue-current,
+hash-valid recreations;
+an explicit audio rejection, stale catalogue approval, or invalid recreation is
+never eligible. It refreshes and re-associates every selected YouTube video
+before creating either remote client, then uploads the local rendered WAVs
+directly under deterministic hash-only private Blob keys. Reruns verify existing
+objects instead of overwriting them. Songs are ordered by release year newest
+first, then current views, normalized artist, and normalized title; the same
+order is reconciled into the published private-library pack and daily schedule.
+The supplied corpus's view floors are not used by this operator-only import.
+
+The resulting arrangements stay `PRIVATE`, revisions stay publicly unpublished,
+rights stay `INTERNAL_TESTING`, and the production-draft source marker is kept.
+No missing listening or rights approval is fabricated, and ordinary public
+publication validation remains blocked. The
+`.env.production-import.example` profile is intentionally token-only: the
+command requires a static `BLOB_READ_WRITE_TOKEN` for this import (not OIDC)
+plus the local `.env.local`
+`YOUTUBE_API_KEY` (or an explicit profile override), the strict
+Production provider guards and `PRIVATE_LIBRARY_MODE=false` in the explicit
+file.
+The apply command derives missing process-only `NODE_ENV=production` and hosted
+operator intent. Its allowlist loader does not preload the profile through
+Node: it imports only the named hosting variables and reads only
+`YOUTUBE_API_KEY` from `.env.local`. When a Vercel environment pull also
+included OIDC/store values, the loader removes those values while selecting the
+explicit static Blob token. The deployed Production environment itself must
+still contain `PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE=true` for player access.
+
 For an operator-supplied library used only on this machine, set
 `PRIVATE_LIBRARY_IGNORE_VIEW_THRESHOLDS=true` to waive the bulk seed's discovery
 view floor. This exception is active only inside the same private-mode,
@@ -821,6 +901,7 @@ The seed uses the YouTube Data API at run time, validates the returned video tit
 | `pnpm library:transcribe -- --video-id ID` | Create or resume the baseline whole-mix MuScriptor MIDI diagnostic |
 | `pnpm library:recreate -- --video-id ID` | Build the default Small-planned/Medium-refined hybrid MIDI and WAV audition without changing gameplay |
 | `pnpm library:recreate:all` | Sequentially recreate the inventory and retain a private immutable per-run outcome/failure ledger |
+| `pnpm library:finish` | Resume every automatic metadata, pinned-tool, recreation, rescue, and listening-queue step with one command |
 | `pnpm library:recreate:batch -- --video-id ID` | Retry selected IDs with the same durable private reporting and normal artifact resume checks |
 | `pnpm library:recreate:small -- --video-id ID` | Build the faster complete Small-only audition in its separate profile directory |
 | `pnpm library:classification -- <list\|show\|approve>` | Inspect or explicitly resolve hash-bound ambiguous MIDI tracks without network, database, or production changes |
@@ -1107,6 +1188,7 @@ PUZZLE_TIME_ZONE="UTC"
 NEXT_PUBLIC_APP_URL="https://your-production-domain.example"
 ALLOW_DEMO_CATALOGUE="false"
 PRIVATE_LIBRARY_MODE="false"
+PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE="false"
 
 # Independent secrets
 SESSION_SECRET="at-least-32-random-characters"
@@ -1142,6 +1224,7 @@ Use this environment-scope matrix:
 | Blob connection | Production OIDC store ID/webhook key | Separate Preview OIDC store | Local filesystem |
 | `SESSION_SECRET` / `TOKEN_HASH_SECRET` | Unique production pair | Different preview pair | Local pair |
 | `ADMIN_PASSWORD_HASH` | Production hash | Prefer separate preview hash | Local hash |
+| `PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE` | `true` only for a sole-operator private deployment; otherwise `false` | `false` | `false` |
 | `YOUTUBE_API_KEY` | Production key | Separate Preview key | Local key |
 | `NEXT_PUBLIC_APP_URL` | Canonical HTTPS domain | Stable branch/custom preview URL | `http://localhost:3000` |
 
@@ -1157,6 +1240,7 @@ pnpm dlx vercel@latest env add TOKEN_HASH_SECRET production --sensitive
 pnpm dlx vercel@latest env add ADMIN_PASSWORD_HASH production --sensitive
 pnpm dlx vercel@latest env add YOUTUBE_API_KEY production --sensitive
 pnpm dlx vercel@latest env add NEXT_PUBLIC_APP_URL production
+pnpm dlx vercel@latest env add PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE production
 ```
 
 Integration-managed Neon and Blob values should come from the connected resources rather than being pasted by hand.

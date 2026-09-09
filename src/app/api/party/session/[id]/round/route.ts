@@ -3,6 +3,7 @@ import { z } from "zod";
 import { startPartyRound } from "@/lib/server/attempts";
 import { apiError, noStoreJson, readJson, validationError } from "@/lib/server/http";
 import { attemptErrorResponse } from "@/lib/server/route-utils";
+import { playerAccessForRequest } from "@/lib/server/player-access";
 import { requireAnonymousSession } from "@/lib/server/session";
 
 export const runtime = "nodejs";
@@ -27,6 +28,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       id,
       parsed.data.roundIndex,
       parsed.data.replace ? { replace: true, previousAttemptId: parsed.data.previousAttemptId! } : undefined,
+      playerAccessForRequest(request, true),
     ));
   } catch (error) {
     return attemptErrorResponse(error);

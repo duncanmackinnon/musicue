@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   loadOwnedAttempt: vi.fn(),
   toAttemptSnapshot: vi.fn(),
   attemptErrorResponse: vi.fn(),
+  playerAccessForRequest: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -22,6 +23,9 @@ vi.mock("@/lib/server/attempts", () => ({
 }));
 vi.mock("@/lib/server/route-utils", () => ({
   attemptErrorResponse: mocks.attemptErrorResponse,
+}));
+vi.mock("@/lib/server/player-access", () => ({
+  playerAccessForRequest: mocks.playerAccessForRequest,
 }));
 
 import { GET } from "./route";
@@ -39,6 +43,7 @@ beforeEach(() => {
   mocks.loadOwnedAttempt.mockResolvedValue({ id: "attempt-1" });
   mocks.toAttemptSnapshot.mockResolvedValue({ id: "attempt-1", status: "ACTIVE" });
   mocks.attemptErrorResponse.mockReturnValue(Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 }));
+  mocks.playerAccessForRequest.mockReturnValue({ operatorAuthenticated: false });
 });
 
 describe("GET /api/attempts/[id]", () => {
@@ -62,8 +67,9 @@ describe("GET /api/attempts/[id]", () => {
   it("restores only after the session limit allows the request", async () => {
     const response = await GET(request(), context);
 
-    expect(mocks.loadOwnedAttempt).toHaveBeenCalledWith("attempt-1", "session-1");
-    expect(mocks.toAttemptSnapshot).toHaveBeenCalledWith({ id: "attempt-1" });
+    const access = { operatorAuthenticated: false };
+    expect(mocks.loadOwnedAttempt).toHaveBeenCalledWith("attempt-1", "session-1", access);
+    expect(mocks.toAttemptSnapshot).toHaveBeenCalledWith({ id: "attempt-1" }, access);
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({ id: "attempt-1", status: "ACTIVE" });

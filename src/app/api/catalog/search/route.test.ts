@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
+  playerAccessForRequest: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -19,12 +20,17 @@ vi.mock("@/lib/server/rate-limit", () => ({
 vi.mock("@/lib/server/tokens", () => ({
   createCandidateToken: (songId: string) => `candidate-${songId}`,
 }));
+vi.mock("@/lib/server/player-access", () => ({
+  playerAccessForRequest: mocks.playerAccessForRequest,
+}));
 
 import { GET } from "@/app/api/catalog/search/route";
 
 beforeEach(() => {
   mocks.findMany.mockReset();
   mocks.findMany.mockResolvedValue([]);
+  mocks.playerAccessForRequest.mockReset();
+  mocks.playerAccessForRequest.mockReturnValue({ operatorAuthenticated: false });
 });
 
 afterEach(() => {
@@ -78,5 +84,33 @@ describe("catalogue search access", () => {
     await GET(request);
     const disabledWhere = mocks.findMany.mock.calls[1]?.[0]?.where as { OR?: unknown[] };
     expect(disabledWhere.OR).toBeUndefined();
+  });
+
+  it("uses the hosted private branch only for the verified operator context", async () => {
+    vi.stubEnv("PRIVATE_LIBRARY_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE", "true");
+    vi.stubEnv("DATABASE_KIND", "postgresql");
+    vi.stubEnv("MEDIA_STORAGE", "blob");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    const request = {
+      nextUrl: new URL("https://musicue.example/api/catalog/search?q=signal"),
+    } as NextRequest;
+
+    await GET(request);
+    const publicWhere = mocks.findMany.mock.calls[0]?.[0]?.where as { OR?: unknown[] };
+    expect(publicWhere.OR).toBeUndefined();
+
+    mocks.playerAccessForRequest.mockReturnValue({ operatorAuthenticated: true });
+    await GET(request);
+    const operatorWhere = mocks.findMany.mock.calls[1]?.[0]?.where as { OR?: unknown[] };
+    expect(operatorWhere.OR).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        AND: expect.arrayContaining([
+          expect.objectContaining({ rights: { is: { status: "INTERNAL_TESTING" } } }),
+        ]),
+      }),
+    ]));
   });
 });

@@ -2,7 +2,11 @@ import "server-only";
 
 import type { Prisma } from "@/lib/server/generated/sqlite/client";
 import { database } from "@/lib/server/db";
-import { currentPlayerRevisionWhere } from "@/lib/server/publication-access";
+import {
+  currentPlayerRevisionWhere,
+  PUBLIC_PLAYER_ACCESS,
+  type PlayerAccessContext,
+} from "@/lib/server/publication-access";
 import type { PublicPackDetail, PublicPackSummary } from "@/types/packs";
 
 type PublicPackRecord = {
@@ -19,14 +23,17 @@ type PublicPackRecord = {
   }>;
 };
 
-function publishedPackWhere(now = new Date()): Prisma.PackWhereInput {
+function publishedPackWhere(
+  access: PlayerAccessContext,
+  now = new Date(),
+): Prisma.PackWhereInput {
   return {
     published: true,
     items: {
       some: {},
       every: {
         revision: {
-          AND: [currentPlayerRevisionWhere(now)],
+          AND: [currentPlayerRevisionWhere(access, now)],
         },
       },
     },
@@ -74,10 +81,12 @@ export function toPublicPackDetail(pack: PublicPackRecord): PublicPackDetail {
   };
 }
 
-export async function listPublishedPacks(): Promise<PublicPackSummary[]> {
+export async function listPublishedPacks(
+  access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS,
+): Promise<PublicPackSummary[]> {
   const db = await database();
   const packs = await db.pack.findMany({
-    where: publishedPackWhere(),
+    where: publishedPackWhere(access),
     select: publicPackSelect,
     orderBy: [{ title: "asc" }, { slug: "asc" }],
   });
@@ -93,10 +102,13 @@ export async function listPublishedPacks(): Promise<PublicPackSummary[]> {
   });
 }
 
-export async function getPublishedPack(slug: string): Promise<PublicPackDetail | null> {
+export async function getPublishedPack(
+  slug: string,
+  access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS,
+): Promise<PublicPackDetail | null> {
   const db = await database();
   const pack = await db.pack.findFirst({
-    where: { slug, ...publishedPackWhere() },
+    where: { slug, ...publishedPackWhere(access) },
     select: publicPackSelect,
   });
   return pack ? toPublicPackDetail(pack) : null;

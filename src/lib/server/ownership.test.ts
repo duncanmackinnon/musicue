@@ -32,6 +32,7 @@ describe("attempt ownership and expiry", () => {
       mode: "PRACTICE",
       status: "ACTIVE",
       dailyPuzzle: null,
+      revision: { arrangement: { status: "PUBLISHED" } },
     });
     await expect(loadOwnedAttempt("attempt-1", "owner")).resolves.toMatchObject({ id: "attempt-1" });
     expect(mocks.findFirst).toHaveBeenCalledWith(expect.objectContaining({
@@ -60,6 +61,7 @@ describe("attempt ownership and expiry", () => {
         version: 3,
         score: 825,
         dailyPuzzle: { dateKey: "2026-08-04", published: true },
+        revision: { arrangement: { status: "PUBLISHED" } },
       })
       .mockResolvedValueOnce({
         id: "attempt-old",
@@ -70,6 +72,7 @@ describe("attempt ownership and expiry", () => {
         version: 4,
         score: 0,
         dailyPuzzle: { dateKey: "2026-08-04", published: true },
+        revision: { arrangement: { status: "PUBLISHED" } },
       });
     mocks.updateMany.mockResolvedValue({ count: 1 });
 
@@ -94,7 +97,7 @@ describe("attempt ownership and expiry", () => {
       version: 2,
       score: 875,
       dailyPuzzle: null,
-      revision: { arrangement: { song: { id: "song-old" } } },
+      revision: { arrangement: { status: "PUBLISHED", song: { id: "song-old" } } },
     };
     mocks.findFirst.mockResolvedValueOnce(active);
     mocks.revisionFindFirst.mockResolvedValue(null);
@@ -127,6 +130,7 @@ describe("attempt ownership and expiry", () => {
       status: "SOLVED",
       version: 5,
       dailyPuzzle: null,
+      revision: { arrangement: { status: "PUBLISHED" } },
     });
     mocks.revisionFindFirst.mockResolvedValue(null);
 

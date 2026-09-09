@@ -4,6 +4,7 @@ import { mutateAttempt } from "@/lib/server/attempts";
 import { apiError, noStoreJson, readJson, validationError } from "@/lib/server/http";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
 import { attemptErrorResponse } from "@/lib/server/route-utils";
+import { playerAccessForRequest } from "@/lib/server/player-access";
 import { requireAnonymousSession } from "@/lib/server/session";
 
 export const runtime = "nodejs";
@@ -26,7 +27,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       sessionId: session.id,
       action: "GUESS",
       ...parsed.data,
-    }));
+    }, playerAccessForRequest(request, true)));
   } catch (error) {
     return attemptErrorResponse(error);
   }

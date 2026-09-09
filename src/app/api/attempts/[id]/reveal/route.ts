@@ -3,6 +3,7 @@ import { revealMutationSchema } from "@/lib/game/schemas";
 import { mutateAttempt } from "@/lib/server/attempts";
 import { apiError, noStoreJson, readJson, validationError } from "@/lib/server/http";
 import { attemptErrorResponse } from "@/lib/server/route-utils";
+import { playerAccessForRequest } from "@/lib/server/player-access";
 import { requireAnonymousSession } from "@/lib/server/session";
 
 export const runtime = "nodejs";
@@ -14,7 +15,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!parsed.success) return validationError(parsed.error);
   try {
     const { id } = await params;
-    return noStoreJson(await mutateAttempt({ attemptId: id, sessionId: session.id, action: "REVEAL", ...parsed.data }));
+    return noStoreJson(await mutateAttempt(
+      { attemptId: id, sessionId: session.id, action: "REVEAL", ...parsed.data },
+      playerAccessForRequest(request, true),
+    ));
   } catch (error) {
     return attemptErrorResponse(error);
   }

@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+import symbolic_recreation.renderer as renderer_module
 from symbolic_recreation.errors import ClassificationReviewRequired, RunnerError
 from symbolic_recreation.receipt import sha256_bytes
 from symbolic_recreation.render_receipt import (
@@ -220,6 +221,38 @@ def test_ambiguous_role_fails_closed_with_auditable_classification_receipt(
     assert trumpet["assigned_role"] is None
     assert "General MIDI program is not role-specific" in trumpet["evidence"]
     assert trumpet["candidates"] == ["accompaniment", "lead"]
+
+
+def test_atomic_classification_receipt_retries_transient_windows_handle(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    midi_path = tmp_path / "ambiguous.mid"
+    _write_midi(
+        midi_path,
+        [("Drums", 9, 0), ("Bass", 1, 33), ("Trumpet", 2, 56)],
+    )
+    output = tmp_path / "needs-review"
+    real_replace = renderer_module.os.replace
+    calls = 0
+    sleeps: list[float] = []
+
+    def briefly_locked(source: Path, destination: Path) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise PermissionError(13, "temporary scanner handle", source)
+        real_replace(source, destination)
+
+    monkeypatch.setattr(renderer_module.os, "replace", briefly_locked)
+    monkeypatch.setattr(renderer_module.time, "sleep", sleeps.append)
+
+    with pytest.raises(ClassificationReviewRequired):
+        run_render(midi_path, output)
+
+    assert calls == 2
+    assert sleeps == [0.05]
+    assert (output / CLASSIFICATION_RECEIPT_FILE).is_file()
 
 
 def test_hash_bound_manual_resolution_renders_only_a_recorded_candidate(tmp_path: Path) -> None:

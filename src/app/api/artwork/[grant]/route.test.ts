@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   revisionWhere: { accessGate: "current-player-revision" },
   currentPlayerRevisionWhere: vi.fn(),
+  playerAccessForRequest: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -18,6 +19,9 @@ vi.mock("@/lib/server/db", () => ({
 }));
 vi.mock("@/lib/server/publication-access", () => ({
   currentPlayerRevisionWhere: mocks.currentPlayerRevisionWhere,
+}));
+vi.mock("@/lib/server/player-access", () => ({
+  playerAccessForRequest: mocks.playerAccessForRequest,
 }));
 vi.mock("@/lib/server/session", () => ({
   requireAnonymousSession: async () => ({ id: "session-1", tokenHash: "session-hash" }),
@@ -40,6 +44,7 @@ import { GET } from "./route";
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.currentPlayerRevisionWhere.mockReturnValue(mocks.revisionWhere);
+  mocks.playerAccessForRequest.mockReturnValue({ operatorAuthenticated: false });
   mocks.findFirst.mockImplementation(async ({ where }: { where: { revision?: unknown } }) =>
     where.revision === mocks.revisionWhere
       ? null
@@ -74,6 +79,9 @@ describe("GET /api/artwork/[grant]", () => {
         revision: mocks.revisionWhere,
       },
     }));
+    expect(mocks.currentPlayerRevisionWhere).toHaveBeenCalledWith({
+      operatorAuthenticated: false,
+    });
     expect(mocks.get).not.toHaveBeenCalled();
   });
 });

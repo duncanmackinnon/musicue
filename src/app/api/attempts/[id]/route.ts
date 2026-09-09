@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { loadOwnedAttempt, toAttemptSnapshot } from "@/lib/server/attempts";
 import { apiError, noStoreJson } from "@/lib/server/http";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
+import { playerAccessForRequest } from "@/lib/server/player-access";
 import { attemptErrorResponse } from "@/lib/server/route-utils";
 import { requireAnonymousSession } from "@/lib/server/session";
 
@@ -26,7 +27,11 @@ export async function GET(
   }
   try {
     const { id } = await params;
-    return noStoreJson(await toAttemptSnapshot(await loadOwnedAttempt(id, session.id)));
+    const access = playerAccessForRequest(request);
+    return noStoreJson(await toAttemptSnapshot(
+      await loadOwnedAttempt(id, session.id, access),
+      access,
+    ));
   } catch (error) {
     return attemptErrorResponse(error);
   }

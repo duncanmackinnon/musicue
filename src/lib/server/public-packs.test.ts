@@ -157,4 +157,32 @@ describe("public pack projections", () => {
       },
     ]));
   });
+
+  it("includes PRIVATE revisions on Vercel only for the operator context", async () => {
+    vi.stubEnv("PRIVATE_LIBRARY_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE", "true");
+    vi.stubEnv("DATABASE_KIND", "postgresql");
+    vi.stubEnv("MEDIA_STORAGE", "blob");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    mocks.findMany.mockResolvedValue([]);
+
+    await listPublishedPacks();
+    const publicCall = mocks.findMany.mock.calls[0]?.[0] as {
+      where?: { items?: { every?: { revision?: { AND?: Array<{ OR?: unknown[] }> } } } };
+    };
+    expect(publicCall.where?.items?.every?.revision?.AND?.[0]?.OR).toBeUndefined();
+
+    await listPublishedPacks({ operatorAuthenticated: true });
+    const operatorCall = mocks.findMany.mock.calls[1]?.[0] as {
+      where?: { items?: { every?: { revision?: { AND?: Array<{ OR?: unknown[] }> } } } };
+    };
+    expect(operatorCall.where?.items?.every?.revision?.AND?.[0]?.OR).toEqual(
+      expect.arrayContaining([expect.objectContaining({
+        selectable: true,
+        arrangement: expect.objectContaining({ status: "PRIVATE" }),
+      })]),
+    );
+  });
 });

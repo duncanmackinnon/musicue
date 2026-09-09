@@ -6,6 +6,7 @@ import { requireAnonymousSession } from "@/lib/server/session";
 import { mediaStorage } from "@/lib/server/storage";
 import { parseArtworkGrant } from "@/lib/server/tokens";
 import { currentPlayerRevisionWhere } from "@/lib/server/publication-access";
+import { playerAccessForRequest } from "@/lib/server/player-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,11 +18,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const payload = parseArtworkGrant(grant);
   if (!payload || payload.sessionId !== session.id) return apiError(403, "FORBIDDEN", "Artwork grant is invalid or expired");
   const db = await database();
+  const access = playerAccessForRequest(request);
   const attempt = await db.attempt.findFirst({
     where: {
       id: payload.attemptId,
       sessionId: session.id,
-      revision: currentPlayerRevisionWhere(),
+      revision: currentPlayerRevisionWhere(access),
     },
     select: {
       version: true,

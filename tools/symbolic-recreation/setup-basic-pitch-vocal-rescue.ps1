@@ -60,7 +60,7 @@ if (Test-Path -LiteralPath $wheelPath -PathType Leaf) {
     }
 }
 
-uv pip install --python $pythonPath `
+uv pip install --no-cache --python $pythonPath `
     $wheelPath `
     "onnxruntime==1.19.2" `
     "numpy==1.26.4" `
@@ -69,6 +69,7 @@ uv pip install --python $pythonPath `
     "resampy==0.4.2" `
     "scipy==1.13.1" `
     "scikit-learn==1.5.1" `
+    "setuptools==68.2.2" `
     "soundfile==0.12.1"
 if ($LASTEXITCODE -ne 0) { throw "Could not install the pinned Basic Pitch CPU environment." }
 

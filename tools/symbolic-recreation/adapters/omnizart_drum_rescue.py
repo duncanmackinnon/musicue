@@ -7,6 +7,8 @@ an exact JSON protocol and never writes MIDI or modifies the input audio.
 from __future__ import annotations
 
 import argparse
+import collections
+import collections.abc
 import hashlib
 import importlib.metadata
 import json
@@ -162,16 +164,55 @@ def main() -> int:
 
     random.seed(0)
     os.environ.setdefault("PYTHONHASHSEED", "0")
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    os.environ.setdefault("TF_NUM_INTEROP_THREADS", "1")
+    os.environ.setdefault("TF_NUM_INTRAOP_THREADS", "1")
     model_path = verify_environment()
+
+    # madmom 0.16.1 still imports this ABC from its pre-Python-3.10 location.
+    # Keep the compatibility alias local to this isolated inference process;
+    # the pinned third-party installation remains byte-for-byte untouched.
+    if not hasattr(collections, "MutableSequence"):
+        collections.MutableSequence = collections.abc.MutableSequence  # type: ignore[attr-defined]
 
     import numpy as np
     import pretty_midi
     import soundfile
     import tensorflow as tf
     from omnizart.drum.app import DrumTranscription
+    from omnizart.feature import beat_for_drum
 
     np.random.seed(0)
     tf.random.set_seed(0)
+    tf.config.threading.set_inter_op_parallelism_threads(1)
+    tf.config.threading.set_intra_op_parallelism_threads(1)
+
+    def sequential_beat_consensus(self: object, audio_data: np.ndarray) -> np.ndarray:
+        """Run Omnizart's three beat estimators serially on memory-bound Windows hosts."""
+        self.num_threads = 1
+        downbeats = self._get_dbn_down_beat(audio_data, min_bpm_in=50, max_bpm_in=230)
+        dbn_beats = self._get_dbn_beat(audio_data)
+        simple_beats = self._get_beat(audio_data)
+
+        def estimated_bpm(beats: np.ndarray) -> float:
+            intervals = np.sort(beats[1:] - beats[:-1])
+            middle = intervals[int(len(beats) * 0.2):int(len(beats) * 0.8)]
+            if middle.size == 0:
+                raise RuntimeError("Omnizart beat tracking returned too few events.")
+            return 60.0 / float(np.mean(middle))
+
+        average_bpm = float(np.mean([
+            estimated_bpm(downbeats),
+            estimated_bpm(dbn_beats),
+            estimated_bpm(simple_beats),
+        ]))
+        return self._get_dbn_down_beat(
+            audio_data,
+            min_bpm_in=average_bpm / 1.38,
+            max_bpm_in=average_bpm * 1.38,
+        )
+
+    beat_for_drum.MadmomBeatTracking.process = sequential_beat_consensus
     audio_info = soundfile.info(str(input_path))
     duration_seconds = audio_info.frames / audio_info.samplerate
     if audio_info.samplerate != 44_100 or duration_seconds != 24.0:

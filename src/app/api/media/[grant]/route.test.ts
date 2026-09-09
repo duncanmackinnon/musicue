@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   storageGet: vi.fn(),
   arrangementRightsPermitPlayerAccess: vi.fn(),
   currentPlayerRevisionWhere: vi.fn(),
+  playerAccessForRequest: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -32,6 +33,9 @@ vi.mock("@/lib/server/storage", () => ({
 vi.mock("@/lib/server/publication-access", () => ({
   arrangementRightsPermitPlayerAccess: mocks.arrangementRightsPermitPlayerAccess,
   currentPlayerRevisionWhere: mocks.currentPlayerRevisionWhere,
+}));
+vi.mock("@/lib/server/player-access", () => ({
+  playerAccessForRequest: mocks.playerAccessForRequest,
 }));
 
 import { GET } from "./route";
@@ -95,6 +99,7 @@ beforeEach(() => {
   });
   mocks.arrangementRightsPermitPlayerAccess.mockReturnValue(true);
   mocks.currentPlayerRevisionWhere.mockReturnValue({});
+  mocks.playerAccessForRequest.mockReturnValue({ operatorAuthenticated: false });
 });
 
 afterEach(() => {
@@ -165,6 +170,20 @@ describe("GET /api/media/[grant]", () => {
       },
     });
     expect(mocks.storageGet).not.toHaveBeenCalled();
+  });
+
+  it("threads the verified operator context through both private access checks", async () => {
+    const access = { operatorAuthenticated: true };
+    mocks.playerAccessForRequest.mockReturnValue(access);
+
+    const response = await GET(request(), context);
+
+    expect(response.status).toBe(200);
+    expect(mocks.currentPlayerRevisionWhere).toHaveBeenCalledWith(access);
+    expect(mocks.arrangementRightsPermitPlayerAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "PUBLISHED" }),
+      access,
+    );
   });
 
   it.each([

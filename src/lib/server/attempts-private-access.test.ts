@@ -2,8 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   attemptFindFirst: vi.fn(),
+  attemptFindMany: vi.fn(),
+  attemptUpdate: vi.fn(),
   attemptUpdateMany: vi.fn(),
+  dailyPuzzleFindMany: vi.fn(),
   revisionFindFirst: vi.fn(),
+  revisionFindMany: vi.fn(),
+  partyFindFirst: vi.fn(),
+  partyUpdate: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -11,17 +17,30 @@ vi.mock("@/lib/server/db", () => ({
   database: async () => ({
     attempt: {
       findFirst: mocks.attemptFindFirst,
+      findMany: mocks.attemptFindMany,
+      update: mocks.attemptUpdate,
       updateMany: mocks.attemptUpdateMany,
     },
-    arrangementRevision: { findFirst: mocks.revisionFindFirst },
+    arrangementRevision: {
+      findFirst: mocks.revisionFindFirst,
+      findMany: mocks.revisionFindMany,
+    },
+    partySession: {
+      findFirst: mocks.partyFindFirst,
+      update: mocks.partyUpdate,
+    },
+    dailyPuzzle: { findMany: mocks.dailyPuzzleFindMany },
   }),
 }));
 
 import {
   loadOwnedAttempt,
+  startPartyRound,
   toAttemptSnapshot,
   type AttemptRecord,
 } from "@/lib/server/attempts";
+
+const operatorAccess = { operatorAuthenticated: true } as const;
 
 function privateAttempt(): AttemptRecord {
   return {
@@ -42,6 +61,11 @@ function privateAttempt(): AttemptRecord {
     minimumSolvedScoreSnapshot: 100,
     guesses: [],
     hintUses: [],
+    wrongGuessCount: 0,
+    hintCount: 0,
+    createdAt: new Date("2026-09-09T12:00:00.000Z"),
+    updatedAt: new Date("2026-09-09T12:00:00.000Z"),
+    completedAt: null,
     revision: {
       durationMs: 24_000,
       hints: [],
@@ -55,7 +79,19 @@ function privateAttempt(): AttemptRecord {
       arrangement: {
         status: "PRIVATE",
         song: {
+          id: "private-song",
+          title: "Private Signal",
+          album: null,
+          releaseYear: 2024,
+          youtubeViewCount: BigInt(10_000_000),
+          youtubeViewsVerified: true,
+          youtubeVideoId: "abcdefghijk",
           demo: false,
+          artworkPath: null,
+          externalUrl: null,
+          artist: { name: "Private Artist", aliases: [] },
+          answerVariants: [],
+          genres: [{ genre: { label: "Rock" } }],
           rights: { status: "INTERNAL_TESTING" },
         },
       },
@@ -88,8 +124,140 @@ describe("private attempt media grants", () => {
     }));
 
     vi.stubEnv("MEDIA_STORAGE", "blob");
-    const disabled = await toAttemptSnapshot(privateAttempt());
-    expect(disabled.media).toEqual([]);
+    await expect(toAttemptSnapshot(privateAttempt())).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "Attempt not found",
+    });
+  });
+
+  it("allows private grants on Vercel only for the authenticated operator context", async () => {
+    vi.stubEnv("PRIVATE_LIBRARY_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE", "true");
+    vi.stubEnv("DATABASE_KIND", "postgresql");
+    vi.stubEnv("MEDIA_STORAGE", "blob");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SESSION_SECRET", "hosted-test-session-secret-at-least-32-characters");
+    vi.stubEnv("TOKEN_HASH_SECRET", "hosted-test-token-secret-at-least-32-characters");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+
+    await expect(toAttemptSnapshot(privateAttempt())).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await expect(toAttemptSnapshot(privateAttempt(), operatorAccess)).resolves.toMatchObject({
+      media: [expect.objectContaining({ slot: 1 })],
+    });
+  });
+
+  it("conceals an operator attempt after cookie expiry without mutating it", async () => {
+    vi.stubEnv("PRIVATE_LIBRARY_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE", "true");
+    vi.stubEnv("DATABASE_KIND", "postgresql");
+    vi.stubEnv("MEDIA_STORAGE", "blob");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SESSION_SECRET", "hosted-test-session-secret-at-least-32-characters");
+    vi.stubEnv("TOKEN_HASH_SECRET", "hosted-test-token-secret-at-least-32-characters");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    mocks.attemptFindFirst.mockResolvedValue(privateAttempt());
+
+    await expect(loadOwnedAttempt("private-attempt", "private-session"))
+      .rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    expect(mocks.revisionFindFirst).not.toHaveBeenCalled();
+    expect(mocks.attemptUpdateMany).not.toHaveBeenCalled();
+
+    mocks.revisionFindFirst.mockResolvedValue({ id: "private-revision" });
+    await expect(loadOwnedAttempt(
+      "private-attempt",
+      "private-session",
+      operatorAccess,
+    )).resolves.toMatchObject({ id: "private-attempt", version: 0 });
+    expect(mocks.attemptUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("never serializes terminal answer metadata without current private access", async () => {
+    vi.stubEnv("PRIVATE_LIBRARY_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE", "false");
+    const terminal = privateAttempt();
+    terminal.status = "SOLVED";
+    terminal.version = 4;
+
+    await expect(toAttemptSnapshot(terminal)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "Attempt not found",
+    });
+  });
+
+  it("filters streak days through the same request-scoped revision access gate", async () => {
+    vi.stubEnv("PRIVATE_LIBRARY_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE", "true");
+    vi.stubEnv("DATABASE_KIND", "postgresql");
+    vi.stubEnv("MEDIA_STORAGE", "blob");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SESSION_SECRET", "hosted-test-session-secret-at-least-32-characters");
+    vi.stubEnv("TOKEN_HASH_SECRET", "hosted-test-token-secret-at-least-32-characters");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    const terminal = privateAttempt();
+    terminal.mode = "DAILY";
+    terminal.status = "SOLVED";
+    terminal.completedAt = new Date("2026-09-09T12:01:00.000Z");
+    terminal.dailyPuzzleId = "daily-private";
+    terminal.dailyPuzzle = {
+      id: "daily-private",
+      dateKey: "2026-09-09",
+      puzzleNumber: 42,
+      published: true,
+    } as AttemptRecord["dailyPuzzle"];
+    mocks.attemptFindMany.mockResolvedValue([]);
+    mocks.dailyPuzzleFindMany.mockResolvedValue([]);
+
+    await toAttemptSnapshot(terminal, operatorAccess);
+
+    expect(mocks.dailyPuzzleFindMany).toHaveBeenCalledWith({
+      where: {
+        published: true,
+        revision: {
+          OR: expect.arrayContaining([expect.objectContaining({
+            selectable: true,
+            arrangement: expect.objectContaining({ status: "PRIVATE" }),
+          })]),
+        },
+      },
+      select: { dateKey: true },
+      orderBy: { dateKey: "desc" },
+    });
+  });
+
+  it("does not detach a private party attempt when the operator cookie has expired", async () => {
+    vi.stubEnv("PRIVATE_LIBRARY_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE", "true");
+    vi.stubEnv("DATABASE_KIND", "postgresql");
+    vi.stubEnv("MEDIA_STORAGE", "blob");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    mocks.partyFindFirst.mockResolvedValue({
+      id: "party-internal",
+      publicKey: "party-public",
+      ownerSessionId: "private-session",
+      rounds: 1,
+      deckJson: JSON.stringify(["private-revision"]),
+      eventLogJson: "[]",
+    });
+    mocks.attemptFindFirst.mockResolvedValue(privateAttempt());
+
+    await expect(startPartyRound(
+      "private-session",
+      "party-public",
+      0,
+      { replace: true, previousAttemptId: "private-attempt" },
+    )).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    expect(mocks.revisionFindMany).not.toHaveBeenCalled();
+    expect(mocks.attemptUpdate).not.toHaveBeenCalled();
+    expect(mocks.partyUpdate).not.toHaveBeenCalled();
   });
 
   it("fails an active attempt without exposing it after its private revision is revoked", async () => {

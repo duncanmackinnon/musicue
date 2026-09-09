@@ -5,6 +5,7 @@ import { database } from "@/lib/server/db";
 import { noStoreJson, readJson, validationError } from "@/lib/server/http";
 import { adminPackDto } from "@/lib/server/admin-dto";
 import { currentPlayerRevisionWhere } from "@/lib/server/publication-access";
+import { playerAccessForRequest } from "@/lib/server/player-access";
 
 export const runtime = "nodejs";
 const packSchema = z.object({
@@ -21,13 +22,14 @@ export async function GET(request: NextRequest) {
   const denied = rejectUnauthenticatedAdmin(request);
   if (denied) return denied;
   const db = await database();
+  const access = playerAccessForRequest(request);
   const [packs, revisions] = await Promise.all([
     db.pack.findMany({
       include: { items: { include: { revision: { include: { arrangement: { include: { song: { include: { artist: true } } } } } } }, orderBy: { position: "asc" } } },
       orderBy: { title: "asc" },
     }),
     db.arrangementRevision.findMany({
-      where: currentPlayerRevisionWhere(),
+      where: currentPlayerRevisionWhere(access),
       include: { arrangement: { include: { song: { include: { artist: true } } } } },
       orderBy: { createdAt: "asc" },
     }),

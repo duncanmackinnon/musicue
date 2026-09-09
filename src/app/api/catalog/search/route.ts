@@ -7,6 +7,7 @@ import { consumeRateLimit, requestIpPrincipal } from "@/lib/server/rate-limit";
 import { requireAnonymousSession } from "@/lib/server/session";
 import { createCandidateToken } from "@/lib/server/tokens";
 import { currentPlayerSongWhere } from "@/lib/server/publication-access";
+import { playerAccessForRequest } from "@/lib/server/player-access";
 import type { SearchCandidate } from "@/types/game";
 
 export const runtime = "nodejs";
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
   }
   const db = await database();
   const songs = await db.song.findMany({
-    where: currentPlayerSongWhere(),
+    where: currentPlayerSongWhere(playerAccessForRequest(request)),
     include: { artist: { include: { aliases: true } }, answerVariants: true },
     take: 250,
   });

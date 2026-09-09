@@ -123,6 +123,10 @@ async function main(): Promise<void> {
   const exampleEnvironment = parseEnvironmentAssignments(await readProjectFile(".env.example"));
   requireCondition(exampleEnvironment.get("DATABASE_KIND") === "sqlite", ".env.example defaults to local SQLite");
   requireCondition(exampleEnvironment.get("MEDIA_STORAGE") === "filesystem", ".env.example defaults to local filesystem media");
+  requireCondition(
+    exampleEnvironment.get("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE") === "false",
+    ".env.example defaults hosted operator playback to disabled",
+  );
   requireCondition(exampleEnvironment.has("BLOB_STORE_ID"), ".env.example documents the Blob OIDC store ID");
   requireCondition(exampleEnvironment.has("BLOB_WEBHOOK_PUBLIC_KEY"), ".env.example documents Blob upload verification");
   requireCondition(!exampleEnvironment.has("VERCEL_OIDC_TOKEN"), ".env.example never assigns Vercel's platform-owned OIDC token");

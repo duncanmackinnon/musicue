@@ -13,6 +13,9 @@ import {
   arrangementRightsPermitPlayerAccess,
   currentPlayerRevisionWhere,
   currentPlayerSongWhere,
+  privateLibraryPlayerAccessEnabled,
+  PUBLIC_PLAYER_ACCESS,
+  type PlayerAccessContext,
 } from "@/lib/server/publication-access";
 import { createArtworkGrant, createMediaGrant, parseCandidateToken } from "@/lib/server/tokens";
 import type {
@@ -127,20 +130,25 @@ export function toPublicPuzzle(puzzle: DailyPuzzleRecord): PublicPuzzle {
   };
 }
 
-export async function getTodayPuzzle(): Promise<DailyPuzzleRecord | null> {
+export async function getTodayPuzzle(
+  access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS,
+): Promise<DailyPuzzleRecord | null> {
   const db = await database();
   const { dateKey } = dateContext();
   return db.dailyPuzzle.findFirst({
     where: {
       dateKey,
       published: true,
-      revision: currentPlayerRevisionWhere(),
+      revision: currentPlayerRevisionWhere(access),
     },
     include: dailyPuzzleInclude,
   });
 }
 
-async function terminalResult(attempt: AttemptRecord): Promise<TerminalResult> {
+async function terminalResult(
+  attempt: AttemptRecord,
+  access: PlayerAccessContext,
+): Promise<TerminalResult> {
   const song = attempt.revision.arrangement.song;
   const artworkUrl = (() => {
     if (!song.artworkPath) return null;
@@ -174,7 +182,10 @@ async function terminalResult(attempt: AttemptRecord): Promise<TerminalResult> {
       orderBy: { dailyPuzzle: { dateKey: "desc" } },
     });
     const published = await db.dailyPuzzle.findMany({
-      where: { published: true },
+      where: {
+        published: true,
+        revision: currentPlayerRevisionWhere(access),
+      },
       select: { dateKey: true },
       orderBy: { dateKey: "desc" },
     });
@@ -221,14 +232,20 @@ async function terminalResult(attempt: AttemptRecord): Promise<TerminalResult> {
   };
 }
 
-export async function toAttemptSnapshot(attempt: AttemptRecord): Promise<AttemptSnapshot> {
+export async function toAttemptSnapshot(
+  attempt: AttemptRecord,
+  access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS,
+): Promise<AttemptSnapshot> {
   const isTerminal = attempt.status !== "ACTIVE";
-  const rightsActive = arrangementRightsPermitPlayerAccess(attempt.revision.arrangement);
-  const visibleStems = rightsActive
-    ? isTerminal
-      ? attempt.revision.stems
-      : attempt.revision.stems.slice(0, attempt.revealedCount)
-    : [];
+  const rightsActive = arrangementRightsPermitPlayerAccess(attempt.revision.arrangement, access);
+  if (!rightsActive) {
+    // Never let a direct service caller serialize terminal answer metadata (or
+    // even a grantless snapshot) after its request-scoped access has expired.
+    throw new AttemptServiceError("NOT_FOUND", "Attempt not found");
+  }
+  const visibleStems = isTerminal
+    ? attempt.revision.stems
+    : attempt.revision.stems.slice(0, attempt.revealedCount);
   const media = visibleStems.map((stem) => {
     const grant = createMediaGrant({
       sessionId: attempt.sessionId,
@@ -280,17 +297,30 @@ export async function toAttemptSnapshot(attempt: AttemptRecord): Promise<Attempt
       };
     }),
     media,
-    ...(isTerminal ? { result: await terminalResult(attempt) } : {}),
+    ...(isTerminal ? { result: await terminalResult(attempt, access) } : {}),
   };
 }
 
-export async function loadOwnedAttempt(attemptId: string, sessionId: string): Promise<AttemptRecord> {
+export async function loadOwnedAttempt(
+  attemptId: string,
+  sessionId: string,
+  access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS,
+): Promise<AttemptRecord> {
   const db = await database();
   let attempt = await db.attempt.findFirst({
     where: { id: attemptId, sessionId },
     include: attemptInclude,
   });
   if (!attempt) throw new AttemptServiceError("NOT_FOUND", "Attempt not found");
+  if (
+    attempt.revision.arrangement.status === "PRIVATE"
+    && !privateLibraryPlayerAccessEnabled(access)
+  ) {
+    // An expired operator cookie is an authentication change, not a game-state
+    // transition. Conceal the attempt without permanently failing it so the
+    // same anonymous owner can restore it after signing in again.
+    throw new AttemptServiceError("NOT_FOUND", "Attempt not found");
+  }
   const { dateKey } = dateContext();
   if (
     attempt.mode === "DAILY"
@@ -321,7 +351,7 @@ export async function loadOwnedAttempt(attemptId: string, sessionId: string): Pr
   const revisionIsAccessible = Boolean(await db.arrangementRevision.findFirst({
     where: {
       id: attempt.revisionId,
-      AND: [currentPlayerRevisionWhere()],
+      AND: [currentPlayerRevisionWhere(access)],
     },
     select: { id: true },
   }));
@@ -340,15 +370,18 @@ export async function loadOwnedAttempt(attemptId: string, sessionId: string): Pr
   return attempt;
 }
 
-export async function startDailyAttempt(sessionId: string): Promise<AttemptSnapshot> {
-  const puzzle = await getTodayPuzzle();
+export async function startDailyAttempt(
+  sessionId: string,
+  access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS,
+): Promise<AttemptSnapshot> {
+  const puzzle = await getTodayPuzzle(access);
   if (!puzzle) throw new AttemptServiceError("NOT_FOUND", "No published puzzle is scheduled for today");
   const db = await database();
   const existing = await db.attempt.findFirst({
     where: { sessionId, dailyPuzzleId: puzzle.id },
     include: attemptInclude,
   });
-  if (existing) return toAttemptSnapshot(existing);
+  if (existing) return toAttemptSnapshot(existing, access);
 
   const created = await db.attempt.create({
     data: {
@@ -372,7 +405,7 @@ export async function startDailyAttempt(sessionId: string): Promise<AttemptSnaps
     if (!raced) throw new Error("Unable to create daily attempt");
     return raced;
   });
-  return toAttemptSnapshot(created);
+  return toAttemptSnapshot(created, access);
 }
 
 type PracticeFilters = {
@@ -385,7 +418,11 @@ type PracticeFilters = {
   excludeRevisionIds?: readonly string[];
 };
 
-export async function selectPracticeAttempt(sessionId: string, filters: PracticeFilters): Promise<AttemptSnapshot> {
+export async function selectPracticeAttempt(
+  sessionId: string,
+  filters: PracticeFilters,
+  access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS,
+): Promise<AttemptSnapshot> {
   const db = await database();
   const attempted = await db.attempt.findMany({
     where: { sessionId, mode: "PRACTICE" },
@@ -396,7 +433,7 @@ export async function selectPracticeAttempt(sessionId: string, filters: Practice
   const requestedExclusions = new Set(filters.excludeRevisionIds ?? []);
   const baseWhere: Prisma.ArrangementRevisionWhereInput = {
     AND: [
-      currentPlayerRevisionWhere(),
+      currentPlayerRevisionWhere(access),
       {
         selectable: true,
         arrangement: {
@@ -444,7 +481,7 @@ export async function selectPracticeAttempt(sessionId: string, filters: Practice
   if (!pool.length) throw new AttemptServiceError("NOT_FOUND", "No practice puzzle matches those filters");
   const choice = filters.packSlug ? pool[0] : pool[Math.floor(Math.random() * pool.length)];
   if (!choice) throw new AttemptServiceError("NOT_FOUND", "No practice puzzle matches those filters");
-  return createAttemptForRevision(sessionId, choice.id, "PRACTICE");
+  return createAttemptForRevision(sessionId, choice.id, "PRACTICE", undefined, access);
 }
 
 async function createAttemptForRevision(
@@ -452,12 +489,13 @@ async function createAttemptForRevision(
   revisionId: string,
   attemptMode: "PRACTICE" | "PARTY",
   party?: { sessionId: string; roundIndex: number },
+  access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS,
 ): Promise<AttemptSnapshot> {
   const db = await database();
   const revision = await db.arrangementRevision.findFirst({
     where: {
       id: revisionId,
-      AND: [currentPlayerRevisionWhere()],
+      AND: [currentPlayerRevisionWhere(access)],
     },
   });
   if (!revision) throw new AttemptServiceError("NOT_FOUND", "Playable arrangement not found");
@@ -476,16 +514,20 @@ async function createAttemptForRevision(
     },
     include: attemptInclude,
   });
-  return toAttemptSnapshot(created);
+  return toAttemptSnapshot(created, access);
 }
 
-async function isAmbiguousTitle(normalized: string, songId: string): Promise<boolean> {
+async function isAmbiguousTitle(
+  normalized: string,
+  songId: string,
+  access: PlayerAccessContext,
+): Promise<boolean> {
   const db = await database();
   const matches = await db.answerVariant.findMany({
     where: {
       normalizedValue: normalized,
       kind: "TITLE",
-      song: currentPlayerSongWhere(),
+      song: currentPlayerSongWhere(access),
     },
     select: { songId: true },
     distinct: ["songId"],
@@ -502,9 +544,9 @@ export async function mutateAttempt(input: {
   text?: string;
   candidateToken?: string;
   giveUp?: boolean;
-}): Promise<AttemptSnapshot> {
+}, access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS): Promise<AttemptSnapshot> {
   const db = await database();
-  let attempt = await loadOwnedAttempt(input.attemptId, input.sessionId);
+  let attempt = await loadOwnedAttempt(input.attemptId, input.sessionId, access);
   const previousAction = await db.attemptAction.findUnique({
     where: { attemptId_requestId: { attemptId: attempt.id, requestId: input.requestId } },
   });
@@ -514,12 +556,12 @@ export async function mutateAttempt(input: {
     actualVersion: attempt.version,
     expectedVersion: input.expectedVersion,
   });
-  if (precondition === "IDEMPOTENT") return toAttemptSnapshot(attempt);
+  if (precondition === "IDEMPOTENT") return toAttemptSnapshot(attempt, access);
   if (precondition === "VERSION_CONFLICT") {
-    throw new AttemptServiceError("VERSION_CONFLICT", "Attempt changed in another tab", await toAttemptSnapshot(attempt));
+    throw new AttemptServiceError("VERSION_CONFLICT", "Attempt changed in another tab", await toAttemptSnapshot(attempt, access));
   }
   if (precondition === "TERMINAL") {
-    throw new AttemptServiceError("TERMINAL_ATTEMPT", "Attempt is already complete", await toAttemptSnapshot(attempt));
+    throw new AttemptServiceError("TERMINAL_ATTEMPT", "Attempt is already complete", await toAttemptSnapshot(attempt, access));
   }
 
   let domainAction: AttemptDomainAction;
@@ -530,7 +572,7 @@ export async function mutateAttempt(input: {
     const submittedText = input.text?.trim() || "Selected answer";
     const normalizedText = normalizeCatalogueText(input.text ?? `candidate:${input.candidateToken ?? ""}`);
     if (isSemanticDuplicate(attempt.guesses.map((guess) => guess.normalizedText), normalizedText)) {
-      throw new AttemptServiceError("DUPLICATE_GUESS", "That answer has already been tried", await toAttemptSnapshot(attempt));
+      throw new AttemptServiceError("DUPLICATE_GUESS", "That answer has already been tried", await toAttemptSnapshot(attempt, access));
     }
     const song = attempt.revision.arrangement.song;
     const selected = input.candidateToken ? parseCandidateToken(input.candidateToken) : null;
@@ -547,7 +589,7 @@ export async function mutateAttempt(input: {
         normalizeCatalogueText(song.title),
         ...song.answerVariants.filter((variant) => variant.kind === "TITLE").map((variant) => variant.normalizedValue),
       ]).has(normalizedText);
-      if (correct && titleOnly && await isAmbiguousTitle(normalizedText, song.id)) {
+      if (correct && titleOnly && await isAmbiguousTitle(normalizedText, song.id, access)) {
         throw new AttemptServiceError("BAD_REQUEST", "That title is ambiguous; choose a catalogue result or include the artist");
       }
     }
@@ -555,7 +597,7 @@ export async function mutateAttempt(input: {
     domainAction = { type: correct ? "CORRECT_GUESS" : "WRONG_GUESS" };
   } else if (input.action === "HINT") {
     const hint = attempt.revision.hints[attempt.hintUses.length];
-    if (!hint) throw new AttemptServiceError("NO_HINT", "No more hints are available", await toAttemptSnapshot(attempt));
+    if (!hint) throw new AttemptServiceError("NO_HINT", "No more hints are available", await toAttemptSnapshot(attempt, access));
     hintData = { hintId: hint.id, position: hint.position, penalty: hint.penalty };
     domainAction = { type: "HINT" };
   } else {
@@ -574,7 +616,7 @@ export async function mutateAttempt(input: {
     rules: rulesFromAttempt(attempt),
   }, domainAction);
   if (transition.kind === "NO_HINT") {
-    throw new AttemptServiceError("NO_HINT", "No more hints are available", await toAttemptSnapshot(attempt));
+    throw new AttemptServiceError("NO_HINT", "No more hints are available", await toAttemptSnapshot(attempt, access));
   }
 
   await db.$transaction(async (transaction) => {
@@ -613,25 +655,30 @@ export async function mutateAttempt(input: {
     } });
   }).catch(async (error: unknown) => {
     if (error instanceof Error && error.message === "VERSION_CONFLICT") {
-      attempt = await loadOwnedAttempt(input.attemptId, input.sessionId);
+      attempt = await loadOwnedAttempt(input.attemptId, input.sessionId, access);
       const replayed = await db.attemptAction.findUnique({
         where: { attemptId_requestId: { attemptId: attempt.id, requestId: input.requestId } },
       });
       if (replayed) return;
-      throw new AttemptServiceError("VERSION_CONFLICT", "Attempt changed in another tab", await toAttemptSnapshot(attempt));
+      throw new AttemptServiceError("VERSION_CONFLICT", "Attempt changed in another tab", await toAttemptSnapshot(attempt, access));
     }
     throw error;
   });
 
-  return toAttemptSnapshot(await loadOwnedAttempt(input.attemptId, input.sessionId));
+  return toAttemptSnapshot(await loadOwnedAttempt(input.attemptId, input.sessionId, access), access);
 }
 
-export async function createPartySession(sessionId: string, rounds: number, packSlug?: string) {
+export async function createPartySession(
+  sessionId: string,
+  rounds: number,
+  packSlug?: string,
+  access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS,
+) {
   const db = await database();
   const revisions = await db.arrangementRevision.findMany({
     where: {
       selectable: true,
-      AND: [currentPlayerRevisionWhere()],
+      AND: [currentPlayerRevisionWhere(access)],
       ...(packSlug ? { packItems: { some: { pack: { slug: packSlug, published: true } } } } : {}),
     },
     select: { id: true },
@@ -652,6 +699,7 @@ export async function startPartyRound(
   publicKey: string,
   roundIndex: number,
   replacement?: { replace: true; previousAttemptId: string },
+  access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS,
 ) {
   const db = await database();
   const party = await db.partySession.findFirst({
@@ -665,13 +713,18 @@ export async function startPartyRound(
     where: { partySessionId: party.id, partyRoundIndex: roundIndex, sessionId: ownerSessionId },
     include: attemptInclude,
   });
+  if (existing) {
+    // Authorize before a replacement can detach the current attempt. This is
+    // especially important when the operator cookie expires between rounds.
+    existing = await loadOwnedAttempt(existing.id, ownerSessionId, access);
+  }
   const deck = JSON.parse(party.deckJson) as string[];
   if (replacement && existing?.id === replacement.previousAttemptId) {
     const alternatives = await db.arrangementRevision.findMany({
       where: {
         id: { not: existing.revisionId },
         selectable: true,
-        AND: [currentPlayerRevisionWhere()],
+        AND: [currentPlayerRevisionWhere(access)],
       },
       select: { id: true },
     });
@@ -698,8 +751,14 @@ export async function startPartyRound(
     existing = null;
   }
   const snapshot = existing
-    ? await toAttemptSnapshot(existing)
-    : await createAttemptForRevision(ownerSessionId, deck[roundIndex] ?? "", "PARTY", { sessionId: party.id, roundIndex });
+    ? await toAttemptSnapshot(existing, access)
+    : await createAttemptForRevision(
+        ownerSessionId,
+        deck[roundIndex] ?? "",
+        "PARTY",
+        { sessionId: party.id, roundIndex },
+        access,
+      );
   return {
     sessionId: party.publicKey,
     roundIndex,

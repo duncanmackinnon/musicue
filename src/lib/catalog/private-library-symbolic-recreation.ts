@@ -1591,6 +1591,31 @@ export async function runSymbolicRecreation(
     if (await stat(destination).then(() => true, () => false)) throw error;
   }
 
+  const classifierSourcePath = path.join(
+    process.cwd(),
+    "tools",
+    "symbolic-recreation",
+    "symbolic_recreation",
+    "midi_roles.py",
+  );
+  const classifierSourceSha256 = createHash("sha256")
+    .update(await readFile(classifierSourcePath))
+    .digest("hex");
+  const existingClassificationReviews = await findMidiClassificationReviews({
+    profileRoot,
+    videoId: options.videoId,
+    recreationInputFingerprint: inputFingerprint,
+    classifierSha256: classifierSourceSha256,
+  });
+  if (
+    existingClassificationReviews.length === 1
+    && !existingClassificationReviews[0]!.resolution
+  ) {
+    throw new Error(
+      `MIDI role classification still needs review. Run pnpm library:classification -- show --video-id ${options.videoId}`,
+    );
+  }
+
   await mkdir(profileRoot, { recursive: true });
   const staging = path.join(
     profileRoot,
@@ -1653,22 +1678,6 @@ export async function runSymbolicRecreation(
     const midiPath = path.join(staging, "transcription.mid");
     const runnerReceiptPath = path.join(staging, "receipt.json");
     const runnerProvenanceSha256 = symbolicRunnerProvenanceFingerprint(runner);
-    const classifierSourcePath = path.join(
-      process.cwd(),
-      "tools",
-      "symbolic-recreation",
-      "symbolic_recreation",
-      "midi_roles.py",
-    );
-    const classifierSourceSha256 = createHash("sha256")
-      .update(await readFile(classifierSourcePath))
-      .digest("hex");
-    const existingClassificationReviews = await findMidiClassificationReviews({
-      profileRoot,
-      videoId: options.videoId,
-      recreationInputFingerprint: inputFingerprint,
-      classifierSha256: classifierSourceSha256,
-    });
     const matchingClassificationReviews = existingClassificationReviews.filter((review) =>
       review.context.midi.sha256 === runner.output.sha256
       && review.context.runner.provenanceSha256 === runnerProvenanceSha256);

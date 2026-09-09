@@ -6,6 +6,7 @@ import { noStoreJson, readJson, validationError } from "@/lib/server/http";
 import { hasScheduleCollision } from "@/lib/game/scheduling";
 import { validateStoredStemAssets } from "@/lib/server/admin-arrangements";
 import { currentPlayerRevisionWhere } from "@/lib/server/publication-access";
+import { playerAccessForRequest } from "@/lib/server/player-access";
 
 export const runtime = "nodejs";
 const scheduleSchema = z.object({
@@ -18,12 +19,13 @@ export async function GET(request: NextRequest) {
   const denied = rejectUnauthenticatedAdmin(request);
   if (denied) return denied;
   const db = await database();
+  const access = playerAccessForRequest(request);
   const schedule = await db.dailyPuzzle.findMany({
     include: { revision: { include: { arrangement: { include: { song: { include: { artist: true } } } } } } },
     orderBy: { dateKey: "asc" },
   });
   const revisions = await db.arrangementRevision.findMany({
-    where: currentPlayerRevisionWhere(),
+    where: currentPlayerRevisionWhere(access),
     include: { arrangement: { include: { song: { include: { artist: true } } } } },
     orderBy: { publishedAt: "desc" },
   });
@@ -64,12 +66,13 @@ export async function POST(request: NextRequest) {
   const parsed = scheduleSchema.safeParse(await readJson(request));
   if (!parsed.success) return validationError(parsed.error);
   const db = await database();
+  const access = playerAccessForRequest(request, true);
   const collision = await db.dailyPuzzle.findUnique({ where: { dateKey: parsed.data.dateKey } });
   if (hasScheduleCollision(collision, parsed.data.revisionId)) {
     return noStoreJson({ error: { code: "SCHEDULE_COLLISION", message: "That canonical date already has a puzzle" } }, { status: 409 });
   }
   const revision = await db.arrangementRevision.findFirst({
-    where: { id: parsed.data.revisionId, AND: [currentPlayerRevisionWhere()] },
+    where: { id: parsed.data.revisionId, AND: [currentPlayerRevisionWhere(access)] },
     include: {
       stems: { include: { mediaAsset: true }, orderBy: { slot: "asc" } },
       validationReports: { orderBy: { checkedAt: "desc" }, take: 1 },

@@ -5,6 +5,7 @@ import { apiError } from "@/lib/server/http";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
 import { requireAnonymousSession } from "@/lib/server/session";
 import { mediaStorage } from "@/lib/server/storage";
+import { playerAccessForRequest } from "@/lib/server/player-access";
 import { mediaGrantAuthorization, parseMediaGrant } from "@/lib/server/tokens";
 import {
   arrangementRightsPermitPlayerAccess,
@@ -34,11 +35,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return apiError(403, "FORBIDDEN", "Media grant is invalid or expired");
   }
   const db = await database();
+  const access = playerAccessForRequest(request);
   const attempt = await db.attempt.findFirst({
     where: {
       id: payload.attemptId,
       sessionId: session.id,
-      revision: currentPlayerRevisionWhere(),
+      revision: currentPlayerRevisionWhere(access),
     },
     include: {
       revision: {
@@ -50,7 +52,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     },
   });
   if (!attempt) return apiError(403, "FORBIDDEN", "Media grant is no longer authorized");
-  if (!arrangementRightsPermitPlayerAccess(attempt.revision.arrangement)) {
+  if (!arrangementRightsPermitPlayerAccess(attempt.revision.arrangement, access)) {
     return apiError(403, "FORBIDDEN", "Media rights are no longer active");
   }
   const authorization = mediaGrantAuthorization(payload, attempt ? {
