@@ -2,14 +2,14 @@ import type { NextRequest } from "next/server";
 import { database } from "@/lib/server/db";
 import { mediaStorageKind } from "@/lib/server/env";
 import { apiError } from "@/lib/server/http";
-import { consumeRateLimit } from "@/lib/server/rate-limit";
+import { consumeRateLimit, requestIpPrincipal } from "@/lib/server/rate-limit";
 import { requireAnonymousSession } from "@/lib/server/session";
 import { mediaStorage } from "@/lib/server/storage";
 import { playerAccessForRequest } from "@/lib/server/player-access";
 import { mediaGrantAuthorization, parseMediaGrant } from "@/lib/server/tokens";
 import {
-  arrangementRightsPermitPlayerAccess,
   currentPlayerRevisionWhere,
+  revisionPermitsPlayerAccess,
 } from "@/lib/server/publication-access";
 
 export const runtime = "nodejs";
@@ -18,15 +18,26 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest, { params }: { params: Promise<{ grant: string }> }) {
   const session = await requireAnonymousSession(request);
   if (!session) return apiError(401, "UNAUTHORIZED", "Anonymous session is missing or expired");
-  const limit = await consumeRateLimit({
-    principal: session.id,
-    action: "media-stream",
-    limit: 120,
-    windowSeconds: 60 * 60,
-  });
-  if (!limit.allowed) {
+  const [sessionLimit, ipLimit] = await Promise.all([
+    consumeRateLimit({
+      principal: session.id,
+      action: "media-stream",
+      limit: 120,
+      windowSeconds: 60 * 60,
+    }),
+    consumeRateLimit({
+      principal: requestIpPrincipal(request),
+      action: "media-stream-ip",
+      limit: 360,
+      windowSeconds: 60 * 60,
+    }),
+  ]);
+  if (!sessionLimit.allowed || !ipLimit.allowed) {
     const response = apiError(429, "RATE_LIMITED", "Too many media requests; try again shortly");
-    response.headers.set("Retry-After", String(limit.retryAfterSeconds));
+    response.headers.set("Retry-After", String(Math.max(
+      ...(sessionLimit.allowed ? [] : [sessionLimit.retryAfterSeconds]),
+      ...(ipLimit.allowed ? [] : [ipLimit.retryAfterSeconds]),
+    )));
     return response;
   }
   const { grant } = await params;
@@ -46,13 +57,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       revision: {
         include: {
           stems: { include: { mediaAsset: true } },
+          packItems: { include: { pack: true } },
           arrangement: { include: { song: { include: { rights: true } } } },
         },
       },
     },
   });
   if (!attempt) return apiError(403, "FORBIDDEN", "Media grant is no longer authorized");
-  if (!arrangementRightsPermitPlayerAccess(attempt.revision.arrangement, access)) {
+  if (!revisionPermitsPlayerAccess(attempt.revision, access)) {
     return apiError(403, "FORBIDDEN", "Media rights are no longer active");
   }
   const authorization = mediaGrantAuthorization(payload, attempt ? {

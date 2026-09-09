@@ -91,6 +91,7 @@ describe("hosted private CLI", () => {
       DATABASE_URL: "sqlite:stale.db",
       VERCEL_OIDC_TOKEN: "stale-oidc",
       BLOB_STORE_ID: "stale-store",
+      PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE: "true",
       YOUTUBE_API_KEY: "AIzaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       UNRELATED: "preserved",
     };
@@ -106,6 +107,7 @@ describe("hosted private CLI", () => {
     expect(environment.DATABASE_URL).toBeUndefined();
     expect(environment.VERCEL_OIDC_TOKEN).toBeUndefined();
     expect(environment.BLOB_STORE_ID).toBeUndefined();
+    expect(environment.PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE).toBeUndefined();
   });
 
   it("selects the static Blob method and derives only operation-owned apply flags", () => {

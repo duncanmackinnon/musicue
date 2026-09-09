@@ -100,6 +100,7 @@ The application fails closed on Vercel unless PostgreSQL and private Blob storag
 | `ALLOW_DEMO_CATALOGUE` | `false` except isolated automated tests | Must be `false` or unset | No | Enables deterministic test fixtures only |
 | `PRIVATE_LIBRARY_MODE` | Optional `true` under the strict local gate | Must be `false` or unset | No | Enables local, publication-blocked arrangements |
 | `PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE` | Must be `false` or unset | Optional `true` in Production only | No | Lets a valid 12-hour administrator session play `PRIVATE`/`INTERNAL_TESTING` arrangements without publishing them |
+| `PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE` | Must be `false` or unset | Optional `true` in Production only | No | Lets anonymous players access only the managed hosted-library allowlist without changing its database status |
 | `PRIVATE_LIBRARY_IGNORE_VIEW_THRESHOLDS` | Optional `true` with private mode | Must be `false` or unset | No | Waives only bulk local-library view floors |
 | `PRIVATE_LIBRARY_SOURCE_ROOT` | `var/source-audio/private` | Do not set | No | Local source recordings only |
 | `MUSICUE_DEMUCS_MODEL` | `htdemucs_ft` | Do not set | No | Local source-separation model |
@@ -744,7 +745,26 @@ attempt results, artwork, and audio grants without destroying the attempt.
 Vercel Deployment Protection is useful defense in depth, but is not used as the
 application authorization check.
 
-To fill that hosted operator-only library directly from the verified hybrid
+To make only the importer-managed hosted library anonymously playable, set
+`PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE=true` in the Vercel **Production** scope and
+redeploy. The gate activates only inside a Vercel Production Function using
+PostgreSQL and private Blob storage. It additionally requires each revision to
+retain the exact production-draft fingerprint format, deterministic imported
+YouTube identity, verified YouTube metadata, a contiguous two-to-six-stem set
+backed only by nonquarantined private Blob objects, and membership in the
+published importer-owned `private-library` pack. Other `PRIVATE` records remain
+hidden. No administrator cookie is required for player routes in this mode;
+`/api/admin/*` remains administrator-authenticated and same-origin protected.
+
+This flag changes anonymous player access only. Arrangement status remains
+`PRIVATE`, rights remain `INTERNAL_TESTING`, revision `publishedAt` remains
+unset, raw Blob URLs remain private, active responses still omit answer data,
+and media is still delivered only through short-lived session/attempt/reveal-
+bound grants. Set the flag back to `false` and redeploy for an immediate access
+kill switch. The environment checker rejects this flag in Preview and local
+development.
+
+To fill that hosted private-record library directly from the verified hybrid
 recreations without creating a second 660 MiB bundle, use the dedicated profile
 and run the read-only plan first:
 
@@ -768,7 +788,7 @@ directly under deterministic hash-only private Blob keys. Reruns verify existing
 objects instead of overwriting them. Songs are ordered by release year newest
 first, then current views, normalized artist, and normalized title; the same
 order is reconciled into the published private-library pack and daily schedule.
-The supplied corpus's view floors are not used by this operator-only import.
+The supplied corpus's view floors are not used by this managed hosted import.
 
 The resulting arrangements stay `PRIVATE`, revisions stay publicly unpublished,
 rights stay `INTERNAL_TESTING`, and the production-draft source marker is kept.
@@ -785,8 +805,10 @@ operator intent. Its allowlist loader does not preload the profile through
 Node: it imports only the named hosting variables and reads only
 `YOUTUBE_API_KEY` from `.env.local`. When a Vercel environment pull also
 included OIDC/store values, the loader removes those values while selecting the
-explicit static Blob token. The deployed Production environment itself must
-still contain `PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE=true` for player access.
+explicit static Blob token. The deployed Production environment must contain
+`PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE=true` for anonymous player access. The
+operator flag is independent and may remain `false` unless admin-cookie-scoped
+player access is also wanted.
 
 For an operator-supplied library used only on this machine, set
 `PRIVATE_LIBRARY_IGNORE_VIEW_THRESHOLDS=true` to waive the bulk seed's discovery
@@ -1189,6 +1211,7 @@ NEXT_PUBLIC_APP_URL="https://your-production-domain.example"
 ALLOW_DEMO_CATALOGUE="false"
 PRIVATE_LIBRARY_MODE="false"
 PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE="false"
+PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE="false"
 
 # Independent secrets
 SESSION_SECRET="at-least-32-random-characters"
@@ -1225,6 +1248,7 @@ Use this environment-scope matrix:
 | `SESSION_SECRET` / `TOKEN_HASH_SECRET` | Unique production pair | Different preview pair | Local pair |
 | `ADMIN_PASSWORD_HASH` | Production hash | Prefer separate preview hash | Local hash |
 | `PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE` | `true` only for a sole-operator private deployment; otherwise `false` | `false` | `false` |
+| `PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE` | `true` only to expose the managed hosted library anonymously; otherwise `false` | `false` | `false` |
 | `YOUTUBE_API_KEY` | Production key | Separate Preview key | Local key |
 | `NEXT_PUBLIC_APP_URL` | Canonical HTTPS domain | Stable branch/custom preview URL | `http://localhost:3000` |
 
@@ -1241,7 +1265,13 @@ pnpm dlx vercel@latest env add ADMIN_PASSWORD_HASH production --sensitive
 pnpm dlx vercel@latest env add YOUTUBE_API_KEY production --sensitive
 pnpm dlx vercel@latest env add NEXT_PUBLIC_APP_URL production
 pnpm dlx vercel@latest env add PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE production
+pnpm dlx vercel@latest env add PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE production
 ```
+
+After changing either hosted access flag, create a new Production deployment;
+changing a Vercel environment value does not rewrite an already-built
+deployment. Treat `PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE=false` followed by a
+redeploy as the player-access kill switch.
 
 Integration-managed Neon and Blob values should come from the connected resources rather than being pasted by hand.
 
@@ -1361,8 +1391,16 @@ The database-backed rate limiter is authoritative. Add WAF rules to reject obvio
 | Admin login | Method `POST`; path equals `/api/admin/login`; Production | Enterprise: 5 / 15 min by IP; Hobby/Pro: 5 / 10 min | HTTP 429 |
 | Guess mutation | Method `POST`; path regex `^/api/attempts/[^/]+/guess$`; Production | 20 / 60 sec by IP | HTTP 429 |
 | Catalogue search | Method `GET`; path equals `/api/catalog/search`; Production | 60 / 60 sec by IP | HTTP 429 |
+| Private media | Method `GET`; path regex `^/api/media/[^/]+$`; Production | Enterprise: 360 / 60 min by IP; Hobby/Pro: 60 / 10 min | HTTP 429 |
 
-Hobby permits one rate-limit rule and a maximum 10-minute fixed window; prioritize login there. Pro permits 40 rules but also caps fixed windows at 10 minutes. Enterprise can express the exact 15-minute login window. The application's database still enforces 5 attempts per 15 minutes, 20 guesses per minute, and 60 searches per minute regardless of WAF plan.
+Hobby permits one rate-limit rule and a maximum 10-minute fixed window; prioritize
+login there, or private media when anonymous hosted playback makes Blob egress
+the greater operational risk. Pro permits 40 rules but also caps fixed windows
+at 10 minutes. Enterprise can express the exact 15-minute login and 60-minute
+media windows. The application's database still enforces 5 login attempts per
+15 minutes, 20 guesses per minute, 60 searches per minute, plus 120 media reads
+per anonymous session per hour and 360 media reads per HMAC-derived IP identity
+per hour. Raw IP addresses are not stored.
 
 ### 9. Rollback and recovery
 
@@ -1385,7 +1423,7 @@ Refresh the selected-video statistic shortly before validation, especially for a
 ### Deployment security checklist
 
 - Keep the Blob store private and restrict its token to server environments and trusted catalogue-administration workflows.
-- Put Vercel WAF rate limits in front of login (5 attempts per 15 minutes), guess mutations (20 per minute), and catalogue search (60 per minute); database-backed windows keyed by a hashed principal/IP remain the application backstop.
+- Put Vercel WAF rate limits in front of login (5 attempts per 15 minutes), guess mutations (20 per minute), catalogue search (60 per minute), and private media (360 per hour, or 60 per 10 minutes where plan limits require it); database-backed windows keyed by a hashed principal/IP remain the application backstop.
 - Use HTTPS, a unique admin password, and independent high-entropy session/HMAC secrets.
 - Keep Vercel Preview and Production databases, Blob stores, URLs, and secrets separate.
 - Do not log request bodies, candidate tokens, media grants, cookies, answer variants, or storage keys.

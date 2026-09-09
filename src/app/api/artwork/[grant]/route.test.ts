@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   revisionWhere: { accessGate: "current-player-revision" },
   currentPlayerRevisionWhere: vi.fn(),
+  revisionPermitsPlayerAccess: vi.fn(),
   playerAccessForRequest: vi.fn(),
 }));
 
@@ -19,6 +20,7 @@ vi.mock("@/lib/server/db", () => ({
 }));
 vi.mock("@/lib/server/publication-access", () => ({
   currentPlayerRevisionWhere: mocks.currentPlayerRevisionWhere,
+  revisionPermitsPlayerAccess: mocks.revisionPermitsPlayerAccess,
 }));
 vi.mock("@/lib/server/player-access", () => ({
   playerAccessForRequest: mocks.playerAccessForRequest,
@@ -44,6 +46,7 @@ import { GET } from "./route";
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.currentPlayerRevisionWhere.mockReturnValue(mocks.revisionWhere);
+  mocks.revisionPermitsPlayerAccess.mockReturnValue(true);
   mocks.playerAccessForRequest.mockReturnValue({ operatorAuthenticated: false });
   mocks.findFirst.mockImplementation(async ({ where }: { where: { revision?: unknown } }) =>
     where.revision === mocks.revisionWhere
@@ -82,6 +85,33 @@ describe("GET /api/artwork/[grant]", () => {
     expect(mocks.currentPlayerRevisionWhere).toHaveBeenCalledWith({
       operatorAuthenticated: false,
     });
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the complete revision-level guard for anonymous hosted artwork", async () => {
+    const access = { operatorAuthenticated: false };
+    const revision = {
+      selectable: true,
+      arrangement: {
+        status: "PRIVATE",
+        song: { artworkPath: "artwork/song-1/cover.png" },
+      },
+      stems: [],
+      packItems: [],
+    };
+    mocks.playerAccessForRequest.mockReturnValue(access);
+    mocks.findFirst.mockResolvedValue({
+      version: 4,
+      status: "SOLVED",
+      revision,
+    });
+    mocks.revisionPermitsPlayerAccess.mockReturnValue(false);
+    const request = new Request("http://localhost/api/artwork/encrypted-grant") as NextRequest;
+
+    const response = await GET(request, { params: Promise.resolve({ grant: "encrypted-grant" }) });
+
+    expect(response.status).toBe(403);
+    expect(mocks.revisionPermitsPlayerAccess).toHaveBeenCalledWith(revision, access);
     expect(mocks.get).not.toHaveBeenCalled();
   });
 });

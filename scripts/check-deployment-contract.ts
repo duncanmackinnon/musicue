@@ -127,6 +127,10 @@ async function main(): Promise<void> {
     exampleEnvironment.get("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE") === "false",
     ".env.example defaults hosted operator playback to disabled",
   );
+  requireCondition(
+    exampleEnvironment.get("PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE") === "false",
+    ".env.example defaults hosted anonymous playback to disabled",
+  );
   requireCondition(exampleEnvironment.has("BLOB_STORE_ID"), ".env.example documents the Blob OIDC store ID");
   requireCondition(exampleEnvironment.has("BLOB_WEBHOOK_PUBLIC_KEY"), ".env.example documents Blob upload verification");
   requireCondition(!exampleEnvironment.has("VERCEL_OIDC_TOKEN"), ".env.example never assigns Vercel's platform-owned OIDC token");

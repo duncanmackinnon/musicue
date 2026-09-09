@@ -34,6 +34,10 @@ vi.mock("@/lib/server/db", () => ({
 }));
 
 import {
+  BULK_PRIVATE_LIBRARY_PACK,
+  bulkPrivateLibraryDatabaseKeys,
+} from "@/lib/catalog/private-library-seed";
+import {
   loadOwnedAttempt,
   startPartyRound,
   toAttemptSnapshot,
@@ -41,6 +45,7 @@ import {
 } from "@/lib/server/attempts";
 
 const operatorAccess = { operatorAuthenticated: true } as const;
+const managedKeys = bulkPrivateLibraryDatabaseKeys("abcdefghijk");
 
 function privateAttempt(): AttemptRecord {
   return {
@@ -67,19 +72,51 @@ function privateAttempt(): AttemptRecord {
     updatedAt: new Date("2026-09-09T12:00:00.000Z"),
     completedAt: null,
     revision: {
+      selectable: true,
+      publishedAt: null,
+      sourceFingerprint: `musicue-production-draft-unreviewed-toolchain-v1:${"a".repeat(64)}:${"b".repeat(64)}`,
       durationMs: 24_000,
-      hints: [],
+      hints: [{
+        id: "hidden-hint-id-canary",
+        position: 1,
+        type: "CLUE",
+        content: "HIDDEN_HINT_CONTENT_CANARY",
+        penalty: 75,
+      }],
       stems: [
         {
           slot: 1,
           instrument: "Drums",
           label: "Drums",
+          mediaAsset: {
+            storageKind: "BLOB",
+            quarantined: false,
+            storageKey: "private/FIRST_STEM_STORAGE_CANARY.wav",
+            checksumSha256: "FIRST_STEM_CHECKSUM_CANARY",
+          },
+        },
+        {
+          slot: 2,
+          instrument: "Bass",
+          label: "Bass",
+          mediaAsset: {
+            storageKind: "BLOB",
+            quarantined: false,
+            storageKey: "private/SECOND_STEM_STORAGE_CANARY.wav",
+            checksumSha256: "SECOND_STEM_CHECKSUM_CANARY",
+          },
         },
       ],
+      packItems: [{
+        pack: { slug: BULK_PRIVATE_LIBRARY_PACK.slug, published: true },
+      }],
       arrangement: {
+        id: "ARRANGEMENT_ID_CANARY",
         status: "PRIVATE",
+        publicKey: managedKeys.arrangementPublicKey,
         song: {
           id: "private-song",
+          slug: managedKeys.songSlug,
           title: "Private Signal",
           album: null,
           releaseYear: 2024,
@@ -87,10 +124,16 @@ function privateAttempt(): AttemptRecord {
           youtubeViewsVerified: true,
           youtubeVideoId: "abcdefghijk",
           demo: false,
-          artworkPath: null,
+          artworkPath: "private/ARTWORK_STORAGE_CANARY.svg",
           externalUrl: null,
           artist: { name: "Private Artist", aliases: [] },
-          answerVariants: [],
+          answerVariants: [{
+            id: "answer-variant-id-canary",
+            songId: "private-song",
+            value: "ANSWER_ALIAS_CANARY",
+            normalizedValue: "answer alias canary",
+            kind: "TITLE",
+          }],
           genres: [{ genre: { label: "Rock" } }],
           rights: { status: "INTERNAL_TESTING" },
         },
@@ -147,6 +190,43 @@ describe("private attempt media grants", () => {
     await expect(toAttemptSnapshot(privateAttempt(), operatorAccess)).resolves.toMatchObject({
       media: [expect.objectContaining({ slot: 1 })],
     });
+  });
+
+  it("allows anonymous hosted play without leaking the active answer or hidden stems", async () => {
+    vi.stubEnv("PRIVATE_LIBRARY_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE", "true");
+    vi.stubEnv("DATABASE_KIND", "postgresql");
+    vi.stubEnv("MEDIA_STORAGE", "blob");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SESSION_SECRET", "hosted-test-session-secret-at-least-32-characters");
+    vi.stubEnv("TOKEN_HASH_SECRET", "hosted-test-token-secret-at-least-32-characters");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+
+    const snapshot = await toAttemptSnapshot(privateAttempt());
+
+    expect(snapshot.result).toBeUndefined();
+    expect(snapshot.media).toHaveLength(1);
+    expect(snapshot.media[0]?.slot).toBe(1);
+    const serialized = JSON.stringify(snapshot);
+    for (const canary of [
+      "Private Signal",
+      "Private Artist",
+      "private-song",
+      "abcdefghijk",
+      "private-revision",
+      "ARRANGEMENT_ID_CANARY",
+      "ANSWER_ALIAS_CANARY",
+      "HIDDEN_HINT_CONTENT_CANARY",
+      "FIRST_STEM_STORAGE_CANARY",
+      "FIRST_STEM_CHECKSUM_CANARY",
+      "SECOND_STEM_STORAGE_CANARY",
+      "SECOND_STEM_CHECKSUM_CANARY",
+      "ARTWORK_STORAGE_CANARY",
+    ]) {
+      expect(serialized).not.toContain(canary);
+    }
   });
 
   it("conceals an operator attempt after cookie expiry without mutating it", async () => {

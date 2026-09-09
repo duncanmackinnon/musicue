@@ -20,8 +20,12 @@ describe("database rate buckets", () => {
     await expect(consumeRateLimit({ principal: "ip", action: "login", limit: 5, windowSeconds: 900, now })).resolves.toMatchObject({ allowed: true, remaining: 0 });
     await expect(consumeRateLimit({ principal: "ip", action: "login", limit: 5, windowSeconds: 900, now })).resolves.toMatchObject({ allowed: false, remaining: 0, retryAfterSeconds: 450 });
     expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      create: expect.objectContaining({ windowStart: new Date("2026-08-05T12:00:00Z") }),
+      create: expect.objectContaining({
+        keyHash: expect.stringMatching(/^[A-Za-z\d_-]{43}$/u),
+        windowStart: new Date("2026-08-05T12:00:00Z"),
+      }),
       update: expect.objectContaining({ count: { increment: 1 } }),
     }));
+    expect(mocks.upsert.mock.calls[0]?.[0]?.create?.keyHash).not.toBe("ip");
   });
 });

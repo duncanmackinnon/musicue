@@ -5,7 +5,10 @@ import { apiError } from "@/lib/server/http";
 import { requireAnonymousSession } from "@/lib/server/session";
 import { mediaStorage } from "@/lib/server/storage";
 import { parseArtworkGrant } from "@/lib/server/tokens";
-import { currentPlayerRevisionWhere } from "@/lib/server/publication-access";
+import {
+  currentPlayerRevisionWhere,
+  revisionPermitsPlayerAccess,
+} from "@/lib/server/publication-access";
 import { playerAccessForRequest } from "@/lib/server/player-access";
 
 export const runtime = "nodejs";
@@ -25,13 +28,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       sessionId: session.id,
       revision: currentPlayerRevisionWhere(access),
     },
-    select: {
-      version: true,
-      status: true,
-      revision: { select: { arrangement: { select: { song: { select: { artworkPath: true } } } } } },
+    include: {
+      revision: {
+        include: {
+          stems: { include: { mediaAsset: true } },
+          packItems: { include: { pack: true } },
+          arrangement: { include: { song: { include: { rights: true } } } },
+        },
+      },
     },
   });
   if (!attempt || attempt.version !== payload.version || !["SOLVED", "FAILED"].includes(attempt.status)) {
+    return apiError(403, "FORBIDDEN", "Artwork grant is no longer authorized");
+  }
+  if (!revisionPermitsPlayerAccess(attempt.revision, access)) {
     return apiError(403, "FORBIDDEN", "Artwork grant is no longer authorized");
   }
   const key = attempt.revision.arrangement.song.artworkPath;

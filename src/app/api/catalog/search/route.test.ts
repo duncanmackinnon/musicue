@@ -113,4 +113,33 @@ describe("catalogue search access", () => {
       }),
     ]));
   });
+
+  it("uses the hosted private branch anonymously when public mode is explicitly enabled", async () => {
+    vi.stubEnv("PRIVATE_LIBRARY_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE", "true");
+    vi.stubEnv("DATABASE_KIND", "postgresql");
+    vi.stubEnv("MEDIA_STORAGE", "blob");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    const request = {
+      nextUrl: new URL("https://musicue.example/api/catalog/search?q=signal"),
+    } as NextRequest;
+
+    const response = await GET(request);
+
+    expect(response.status).toBe(200);
+    expect(mocks.playerAccessForRequest).toHaveReturnedWith({
+      operatorAuthenticated: false,
+    });
+    const where = mocks.findMany.mock.calls[0]?.[0]?.where as { OR?: unknown[] };
+    expect(where.OR).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        AND: expect.arrayContaining([
+          expect.objectContaining({ rights: { is: { status: "INTERNAL_TESTING" } } }),
+        ]),
+      }),
+    ]));
+  });
 });

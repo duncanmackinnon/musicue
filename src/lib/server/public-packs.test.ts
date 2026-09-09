@@ -185,4 +185,38 @@ describe("public pack projections", () => {
       })]),
     );
   });
+
+  it("includes only managed hosted PRIVATE revisions anonymously in public mode", async () => {
+    vi.stubEnv("PRIVATE_LIBRARY_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE", "false");
+    vi.stubEnv("PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE", "true");
+    vi.stubEnv("DATABASE_KIND", "postgresql");
+    vi.stubEnv("MEDIA_STORAGE", "blob");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    mocks.findMany.mockResolvedValue([]);
+
+    await listPublishedPacks();
+
+    const call = mocks.findMany.mock.calls[0]?.[0] as {
+      where?: { items?: { every?: { revision?: { AND?: Array<{ OR?: unknown[] }> } } } };
+    };
+    expect(call.where?.items?.every?.revision?.AND?.[0]?.OR).toEqual(
+      expect.arrayContaining([expect.objectContaining({
+        selectable: true,
+        publishedAt: null,
+        sourceFingerprint: {
+          startsWith: "musicue-production-draft-unreviewed-toolchain-v1:",
+        },
+        packItems: {
+          some: { pack: { slug: "private-library", published: true } },
+        },
+        arrangement: expect.objectContaining({
+          status: "PRIVATE",
+          publicKey: { startsWith: "private-youtube-" },
+        }),
+      })]),
+    );
+  });
 });

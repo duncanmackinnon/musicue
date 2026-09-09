@@ -3,14 +3,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import {
+  BULK_PRIVATE_LIBRARY_PACK,
+  bulkPrivateLibraryDatabaseKeys,
+} from "@/lib/catalog/private-library-seed";
+import {
   arrangementRightsPermitPlayerAccess,
   currentPlayerArrangementWhere,
   currentPlayerRevisionWhere,
   currentPlayerSongWhere,
   currentPublicSongWhere,
   privateLibraryHostedOperatorModeEnabled,
+  privateLibraryHostedPublicModeEnabled,
   privateLibraryModeEnabled,
   privateLibraryPlayerAccessEnabled,
+  revisionPermitsPlayerAccess,
 } from "@/lib/server/publication-access";
 
 const now = new Date("2026-08-05T12:00:00.000Z");
@@ -34,6 +40,36 @@ const hostedEnvironment = {
   PRIVATE_LIBRARY_MODE: "false",
   VERCEL: "1",
   VERCEL_ENV: "production",
+};
+const hostedPublicEnvironment = {
+  ...hostedEnvironment,
+  PRIVATE_LIBRARY_HOSTED_OPERATOR_MODE: "false",
+  PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE: "true",
+};
+const hostedManagedKeys = bulkPrivateLibraryDatabaseKeys("abcdefghijk");
+const hostedManagedRevision = {
+  selectable: true,
+  publishedAt: null,
+  sourceFingerprint: `musicue-production-draft-unreviewed-toolchain-v1:${"a".repeat(64)}:${"b".repeat(64)}`,
+  arrangement: {
+    status: "PRIVATE",
+    publicKey: hostedManagedKeys.arrangementPublicKey,
+    song: {
+      slug: hostedManagedKeys.songSlug,
+      demo: false,
+      youtubeVideoId: "abcdefghijk",
+      youtubeViewCount: BigInt(10_000_000),
+      youtubeViewsVerified: true,
+      rights: { status: "INTERNAL_TESTING" },
+    },
+  },
+  stems: [1, 2].map((slot) => ({
+    slot,
+    mediaAsset: { storageKind: "BLOB", quarantined: false },
+  })),
+  packItems: [{
+    pack: { slug: BULK_PRIVATE_LIBRARY_PACK.slug, published: true },
+  }],
 };
 
 afterEach(() => {
@@ -248,5 +284,122 @@ describe("private-library access", () => {
       status: "PRIVATE",
       song: { demo: false, rights: { status: "INTERNAL_TESTING" } },
     }, undefined, now, hostedEnvironment)).toBe(false);
+  });
+
+  it("grants anonymous access only under the strict hosted public production gate", () => {
+    expect(privateLibraryHostedPublicModeEnabled(hostedPublicEnvironment)).toBe(true);
+    expect(privateLibraryPlayerAccessEnabled(undefined, hostedPublicEnvironment)).toBe(false);
+
+    for (const override of [
+      { PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE: "false" },
+      { PRIVATE_LIBRARY_HOSTED_PUBLIC_MODE: "TRUE" },
+      { VERCEL: undefined },
+      { VERCEL: "0" },
+      { VERCEL_ENV: "preview" },
+      { NODE_ENV: "development" },
+      { DATABASE_KIND: "sqlite" },
+      { MEDIA_STORAGE: "filesystem" },
+    ]) {
+      expect(privateLibraryHostedPublicModeEnabled({
+        ...hostedPublicEnvironment,
+        ...override,
+      })).toBe(false);
+    }
+  });
+
+  it("adds hosted PRIVATE records to anonymous queries without changing their status", () => {
+    const revisionWhere = currentPlayerRevisionWhere(
+      undefined,
+      now,
+      hostedPublicEnvironment,
+    );
+    const songWhere = currentPlayerSongWhere(undefined, now, hostedPublicEnvironment);
+
+    expect(revisionWhere.OR).toEqual(expect.arrayContaining([expect.objectContaining({
+      selectable: true,
+      publishedAt: null,
+      sourceFingerprint: {
+        startsWith: "musicue-production-draft-unreviewed-toolchain-v1:",
+      },
+      packItems: {
+        some: {
+          pack: { slug: "private-library", published: true },
+        },
+      },
+      arrangement: expect.objectContaining({
+        status: "PRIVATE",
+        publicKey: { startsWith: "private-youtube-" },
+        song: expect.objectContaining({
+          demo: false,
+          slug: { startsWith: "youtube-" },
+          youtubeVideoId: { not: null },
+          youtubeViewCount: { not: null },
+          youtubeViewsVerified: true,
+          rights: { is: { status: "INTERNAL_TESTING" } },
+        }),
+      }),
+    })]));
+    expect(revisionWhere.OR?.[1]).toHaveProperty("publishedAt", null);
+    const managedBranch = revisionWhere.OR?.[1] as {
+      AND?: Array<{ OR?: Array<{ AND?: unknown[] }> }>;
+    };
+    const exactStemShapes = managedBranch.AND?.find((clause) => clause.OR)?.OR;
+    expect(exactStemShapes).toHaveLength(5);
+    expect(exactStemShapes?.[0]?.AND).toEqual(expect.arrayContaining([{
+      stems: { none: { slot: { notIn: [1, 2] } } },
+    }]));
+    expect(exactStemShapes?.[4]?.AND).toEqual(expect.arrayContaining([{
+      stems: { none: { slot: { notIn: [1, 2, 3, 4, 5, 6] } } },
+    }]));
+    expect(songWhere.OR).toBeDefined();
+    expect(arrangementRightsPermitPlayerAccess(
+      hostedManagedRevision.arrangement,
+      undefined,
+      now,
+      hostedPublicEnvironment,
+    )).toBe(false);
+    expect(revisionPermitsPlayerAccess(
+      hostedManagedRevision,
+      undefined,
+      now,
+      hostedPublicEnvironment,
+    )).toBe(true);
+  });
+
+  it("rejects lookalike hosted revisions with malformed stems or unmanaged identity", () => {
+    expect(revisionPermitsPlayerAccess({
+      ...hostedManagedRevision,
+      sourceFingerprint: "musicue-production-draft-unreviewed-toolchain-v1:catalogue:artifact",
+    }, undefined, now, hostedPublicEnvironment)).toBe(false);
+    expect(revisionPermitsPlayerAccess({
+      ...hostedManagedRevision,
+      stems: [
+        hostedManagedRevision.stems[0]!,
+        { ...hostedManagedRevision.stems[1]!, slot: 3 },
+      ],
+    }, undefined, now, hostedPublicEnvironment)).toBe(false);
+    expect(revisionPermitsPlayerAccess({
+      ...hostedManagedRevision,
+      stems: [
+        ...hostedManagedRevision.stems,
+        ...[3, 4, 5, 6, 7].map((slot) => ({
+          slot,
+          mediaAsset: { storageKind: "BLOB", quarantined: false },
+        })),
+      ],
+    }, undefined, now, hostedPublicEnvironment)).toBe(false);
+    expect(revisionPermitsPlayerAccess({
+      ...hostedManagedRevision,
+      arrangement: {
+        ...hostedManagedRevision.arrangement,
+        publicKey: "private-youtube-lookalike",
+      },
+    }, undefined, now, hostedPublicEnvironment)).toBe(false);
+    expect(revisionPermitsPlayerAccess({
+      ...hostedManagedRevision,
+      packItems: [{
+        pack: { slug: BULK_PRIVATE_LIBRARY_PACK.slug, published: false },
+      }],
+    }, undefined, now, hostedPublicEnvironment)).toBe(false);
   });
 });

@@ -4,11 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   requireAnonymousSession: vi.fn(),
   consumeRateLimit: vi.fn(),
+  requestIpPrincipal: vi.fn(),
   parseMediaGrant: vi.fn(),
   mediaGrantAuthorization: vi.fn(),
   findFirst: vi.fn(),
   storageGet: vi.fn(),
-  arrangementRightsPermitPlayerAccess: vi.fn(),
+  revisionPermitsPlayerAccess: vi.fn(),
   currentPlayerRevisionWhere: vi.fn(),
   playerAccessForRequest: vi.fn(),
 }));
@@ -19,6 +20,7 @@ vi.mock("@/lib/server/session", () => ({
 }));
 vi.mock("@/lib/server/rate-limit", () => ({
   consumeRateLimit: mocks.consumeRateLimit,
+  requestIpPrincipal: mocks.requestIpPrincipal,
 }));
 vi.mock("@/lib/server/tokens", () => ({
   parseMediaGrant: mocks.parseMediaGrant,
@@ -31,7 +33,7 @@ vi.mock("@/lib/server/storage", () => ({
   mediaStorage: () => ({ get: mocks.storageGet }),
 }));
 vi.mock("@/lib/server/publication-access", () => ({
-  arrangementRightsPermitPlayerAccess: mocks.arrangementRightsPermitPlayerAccess,
+  revisionPermitsPlayerAccess: mocks.revisionPermitsPlayerAccess,
   currentPlayerRevisionWhere: mocks.currentPlayerRevisionWhere,
 }));
 vi.mock("@/lib/server/player-access", () => ({
@@ -82,6 +84,7 @@ beforeEach(() => {
   vi.stubEnv("MEDIA_STORAGE", "filesystem");
   mocks.requireAnonymousSession.mockResolvedValue({ id: "session-1" });
   mocks.consumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 3600 });
+  mocks.requestIpPrincipal.mockReturnValue("ip:203.0.113.42");
   mocks.parseMediaGrant.mockReturnValue({
     kind: "media",
     sessionId: "session-1",
@@ -97,7 +100,7 @@ beforeEach(() => {
     contentType: "audio/wav",
     size: 4,
   });
-  mocks.arrangementRightsPermitPlayerAccess.mockReturnValue(true);
+  mocks.revisionPermitsPlayerAccess.mockReturnValue(true);
   mocks.currentPlayerRevisionWhere.mockReturnValue({});
   mocks.playerAccessForRequest.mockReturnValue({ operatorAuthenticated: false });
 });
@@ -120,6 +123,27 @@ describe("GET /api/media/[grant]", () => {
     });
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("917");
+    expect(mocks.parseMediaGrant).not.toHaveBeenCalled();
+    expect(mocks.findFirst).not.toHaveBeenCalled();
+    expect(mocks.storageGet).not.toHaveBeenCalled();
+  });
+
+  it("enforces a separate IP-derived media limit before grant parsing", async () => {
+    mocks.consumeRateLimit
+      .mockResolvedValueOnce({ allowed: true, retryAfterSeconds: 3600 })
+      .mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 731 });
+
+    const response = await GET(request(), context);
+
+    expect(mocks.requestIpPrincipal).toHaveBeenCalledWith(expect.any(Request));
+    expect(mocks.consumeRateLimit).toHaveBeenCalledWith({
+      principal: "ip:203.0.113.42",
+      action: "media-stream-ip",
+      limit: 360,
+      windowSeconds: 3600,
+    });
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("731");
     expect(mocks.parseMediaGrant).not.toHaveBeenCalled();
     expect(mocks.findFirst).not.toHaveBeenCalled();
     expect(mocks.storageGet).not.toHaveBeenCalled();
@@ -180,8 +204,37 @@ describe("GET /api/media/[grant]", () => {
 
     expect(response.status).toBe(200);
     expect(mocks.currentPlayerRevisionWhere).toHaveBeenCalledWith(access);
-    expect(mocks.arrangementRightsPermitPlayerAccess).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "PUBLISHED" }),
+    expect(mocks.revisionPermitsPlayerAccess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        arrangement: expect.objectContaining({ status: "PUBLISHED" }),
+      }),
+      access,
+    );
+  });
+
+  it("authorizes anonymous hosted media with the complete revision-level guard", async () => {
+    const access = { operatorAuthenticated: false };
+    mocks.playerAccessForRequest.mockReturnValue(access);
+
+    const response = await GET(request(), context);
+
+    expect(response.status).toBe(200);
+    expect(mocks.currentPlayerRevisionWhere).toHaveBeenCalledWith(access);
+    expect(mocks.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      include: {
+        revision: {
+          include: expect.objectContaining({
+            stems: { include: { mediaAsset: true } },
+            packItems: { include: { pack: true } },
+          }),
+        },
+      },
+    }));
+    expect(mocks.revisionPermitsPlayerAccess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        arrangement: expect.objectContaining({ status: "PUBLISHED" }),
+        stems: expect.any(Array),
+      }),
       access,
     );
   });

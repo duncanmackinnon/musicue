@@ -10,11 +10,10 @@ import { database } from "@/lib/server/db";
 import type { Prisma } from "@/lib/server/generated/sqlite/client";
 import { hashOpaqueToken } from "@/lib/server/crypto";
 import {
-  arrangementRightsPermitPlayerAccess,
   currentPlayerRevisionWhere,
   currentPlayerSongWhere,
-  privateLibraryPlayerAccessEnabled,
   PUBLIC_PLAYER_ACCESS,
+  revisionPermitsPlayerAccess,
   type PlayerAccessContext,
 } from "@/lib/server/publication-access";
 import { createArtworkGrant, createMediaGrant, parseCandidateToken } from "@/lib/server/tokens";
@@ -47,6 +46,7 @@ export const attemptInclude = {
       },
       stems: { orderBy: { slot: "asc" }, include: { mediaAsset: true } },
       hints: { orderBy: { position: "asc" } },
+      packItems: { include: { pack: true } },
     },
   },
 } satisfies Prisma.AttemptInclude;
@@ -237,7 +237,7 @@ export async function toAttemptSnapshot(
   access: PlayerAccessContext = PUBLIC_PLAYER_ACCESS,
 ): Promise<AttemptSnapshot> {
   const isTerminal = attempt.status !== "ACTIVE";
-  const rightsActive = arrangementRightsPermitPlayerAccess(attempt.revision.arrangement, access);
+  const rightsActive = revisionPermitsPlayerAccess(attempt.revision, access);
   if (!rightsActive) {
     // Never let a direct service caller serialize terminal answer metadata (or
     // even a grantless snapshot) after its request-scoped access has expired.
@@ -314,11 +314,11 @@ export async function loadOwnedAttempt(
   if (!attempt) throw new AttemptServiceError("NOT_FOUND", "Attempt not found");
   if (
     attempt.revision.arrangement.status === "PRIVATE"
-    && !privateLibraryPlayerAccessEnabled(access)
+    && !revisionPermitsPlayerAccess(attempt.revision, access)
   ) {
-    // An expired operator cookie is an authentication change, not a game-state
-    // transition. Conceal the attempt without permanently failing it so the
-    // same anonymous owner can restore it after signing in again.
+    // Losing a hosted access gate (cookie expiry, flag removal, or managed-pack
+    // retirement) is not a game-state transition. Conceal the attempt without
+    // permanently failing it so it can be restored if access returns.
     throw new AttemptServiceError("NOT_FOUND", "Attempt not found");
   }
   const { dateKey } = dateContext();
