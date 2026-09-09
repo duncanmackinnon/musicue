@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["better-sqlite3"],
+  typescript: {
+    tsconfigPath: process.env.NODE_ENV === "production"
+      ? "tsconfig.build.json"
+      : "tsconfig.json",
+  },
   async headers() {
     return [
       {
