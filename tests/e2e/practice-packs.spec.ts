@@ -15,7 +15,9 @@ test.describe("practice and packs", () => {
 
   test("practice filters choose a unique catalogue lane and never create a daily streak", async ({ page }) => {
     await page.goto("/practice");
-    await page.getByLabel("Genre").selectOption("Ragtime");
+    await page.getByText("Filters", { exact: true }).click();
+    await expect(page.getByRole("option", { name: "Rock", exact: true })).toBeAttached();
+    await expect(page.getByRole("option", { name: "2000s", exact: true })).toBeAttached();
     await page.getByLabel("Difficulty").selectOption("HARD");
 
     const selectionRequest = page.waitForRequest((request) =>
@@ -25,20 +27,22 @@ test.describe("practice and packs", () => {
       response.url().endsWith("/api/practice/select") && response.request().method() === "POST",
     );
     await page.getByRole("button", { name: "Start practice" }).click();
-    const body = (await selectionRequest).postDataJSON() as { genre?: string; difficulty?: string };
-    expect(body).toMatchObject({ genre: "Ragtime", difficulty: "HARD" });
+    const body = (await selectionRequest).postDataJSON() as { difficulty?: string };
+    expect(body).toMatchObject({ difficulty: "HARD" });
     const response = await selectionResponse;
     expect(response.ok(), `Practice selection failed: ${await response.text()}`).toBeTruthy();
 
     await expect(page).toHaveURL(/\/play\/practice\//, { timeout: 15_000 });
     await expect(page.getByRole("combobox", { name: "Name that song" })).toBeVisible({ timeout: 15_000 });
     const solveResponse = await submitSelectedGuess(page, "The Entertainer");
-    expect(solveResponse.ok(), await solveResponse.text()).toBeTruthy();
+    const solved = await solveResponse.json() as AttemptSnapshotFixture;
+    expect(solveResponse.ok(), JSON.stringify(solved)).toBeTruthy();
+    expect(solved.result?.streak).toBe(0);
     await expect(page.getByRole("heading", { name: "The Entertainer", exact: true })).toBeVisible();
-    await expect(page.getByText("0 days", { exact: true })).toBeVisible();
+    await expect(page.getByText(/day streak/i)).toHaveCount(0);
 
     await page.goto("/statistics");
-    await expect(page.getByRole("heading", { name: /Your ears, in numbers/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your stats", exact: true })).toBeVisible();
     await expect(page.getByText("0 daily", { exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Daily history" }).click();
     await expect(page.getByText(/practice plays are logged/i)).toBeVisible();
@@ -46,7 +50,7 @@ test.describe("practice and packs", () => {
 
   test("a seeded pack selects its arrangements in order without replacement", async ({ page }) => {
     await page.goto("/packs");
-    await expect(page.getByRole("heading", { name: /Follow a theme through the mix/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Packs", exact: true })).toBeVisible();
     const packDetailResponse = page.waitForResponse((response) =>
       new URL(response.url()).pathname === "/api/packs/demo-classics" &&
       response.request().method() === "GET",

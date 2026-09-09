@@ -2,14 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Disc3, Headphones, History, Layers3, LoaderCircle, SlidersHorizontal, Sparkles } from "lucide-react";
+import { ChevronDown, LoaderCircle } from "lucide-react";
 
 import type { AttemptSnapshot } from "@/types/game";
 import type { PublicPackCatalogue, PublicPackSummary } from "@/types/packs";
 import { tagAttemptWithPack, usePlayerStatistics } from "@/hooks/use-player-statistics";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 
 type Filters = {
   genre: string;
@@ -23,18 +21,22 @@ type Filters = {
 const options = {
   genre: [
     ["", "All genres"],
-    ["Classical", "Classical"],
-    ["Folk", "Traditional & folk"],
-    ["Ragtime", "Ragtime"],
-    ["Traditional", "Traditional"],
+    ["Alternative", "Alternative"],
+    ["Alternative Rap", "Alternative Rap"],
+    ["Hard Rock", "Hard Rock"],
+    ["Indie Rock", "Indie Rock"],
+    ["Pop", "Pop"],
+    ["Rock", "Rock"],
+    ["Soundtrack", "Soundtrack"],
   ],
   decade: [
     ["", "Any decade"],
-    ["1580", "1580s"],
-    ["1760", "1760s"],
-    ["1780", "1780s"],
-    ["1820", "1820s"],
-    ["1900", "1900s"],
+    ["1960", "1960s"],
+    ["1970", "1970s"],
+    ["1980", "1980s"],
+    ["1990", "1990s"],
+    ["2000", "2000s"],
+    ["2010", "2010s"],
   ],
   difficulty: [
     ["", "Any difficulty"],
@@ -83,7 +85,7 @@ function FilterSelect({
       <select
         value={value}
         onChange={(event) => onChange(name, event.target.value)}
-        className="h-12 w-full appearance-none rounded-xl border border-border-strong bg-background/60 px-3.5 font-bold text-foreground focus:border-focus focus:outline-none"
+        className="h-12 w-full rounded-xl border border-border-strong bg-background/60 px-3.5 font-bold text-foreground focus:border-focus"
       >
         {values.map(([optionValue, optionLabel]) => (
           <option key={optionValue || "all"} value={optionValue}>{optionLabel}</option>
@@ -143,7 +145,7 @@ export function PracticeSelector() {
     setFilters((current) => ({ ...current, [name]: value }));
   };
 
-  const start = async () => {
+  const start = async (useFilters: boolean) => {
     setLoading(true);
     setError(null);
     try {
@@ -152,21 +154,21 @@ export function PracticeSelector() {
         credentials: "same-origin",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify(useFilters ? {
           ...(filters.genre ? { genre: filters.genre } : {}),
           ...(filters.decade ? { decade: Number(filters.decade) } : {}),
           ...(filters.difficulty ? { difficulty: filters.difficulty } : {}),
           ...(filters.instrumentCount ? { instrumentCount: Number(filters.instrumentCount) } : {}),
           ...(filters.completion !== "ALL" ? { completion: filters.completion } : {}),
           ...(filters.packSlug ? { packSlug: filters.packSlug } : {}),
-        }),
+        } : {}),
       });
       const payload = (await response.json().catch(() => null)) as AttemptSnapshot | { error?: { message?: string } } | null;
       if (!response.ok || !payload || !("id" in payload)) {
         const message = payload && "error" in payload ? payload.error?.message : undefined;
         throw new Error(message ?? "No matching practice mix is available yet.");
       }
-      if (filters.packSlug) tagAttemptWithPack(payload.id, filters.packSlug);
+      if (useFilters && filters.packSlug) tagAttemptWithPack(payload.id, filters.packSlug);
       router.push(`/play/practice/${encodeURIComponent(payload.id)}`);
     } catch (startError) {
       setError(startError instanceof Error ? startError.message : "Practice could not start. Please try again.");
@@ -175,88 +177,56 @@ export function PracticeSelector() {
   };
 
   return (
-    <div className="py-8 sm:py-12">
-      <header className="max-w-2xl">
-        <Badge variant="info">
-          <Disc3 aria-hidden="true" className="size-3.5" />
-          No streak pressure
-        </Badge>
-        <h1 className="text-balance mt-4 font-display text-4xl font-semibold tracking-[-0.05em] sm:text-5xl">Tune your ears.</h1>
-        <p className="mt-3 text-lg leading-8 text-muted">Choose a lane or leave every filter open for a surprise. Practice plays never change your daily streak.</p>
+    <div className="mx-auto max-w-4xl py-8 sm:py-12">
+      <header className="max-w-xl">
+        <h1 className="font-display text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">Practice</h1>
+        <p className="mt-2 leading-7 text-muted">Play any song without affecting your daily streak.</p>
       </header>
 
-      <div className="mt-8 grid items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)]">
-        <Card className="border-border-strong">
-          <CardContent>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-bold tracking-[0.14em] text-primary uppercase">Mix finder</p>
-                <h2 className="mt-1 font-display text-2xl font-semibold tracking-tight">Build a practice round</h2>
-              </div>
-              <span className="grid size-11 place-items-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
-                <SlidersHorizontal aria-hidden="true" className="size-5" />
-              </span>
-            </div>
-
-            <div className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              <FilterSelect label="Genre" name="genre" value={filters.genre} values={options.genre} onChange={updateFilter} />
-              <FilterSelect label="Decade" name="decade" value={filters.decade} values={options.decade} onChange={updateFilter} />
-              <FilterSelect label="Difficulty" name="difficulty" value={filters.difficulty} values={options.difficulty} onChange={updateFilter} />
-              <FilterSelect label="Instrument count" name="instrumentCount" value={filters.instrumentCount} values={options.instrumentCount} onChange={updateFilter} />
-              <FilterSelect label="Completion" name="completion" value={filters.completion} values={options.completion} onChange={updateFilter} />
-              <FilterSelect label="Curated pack" name="packSlug" value={filters.packSlug} values={packOptions} onChange={updateFilter} />
-            </div>
-
-            {packCatalogue.status === "loading" ? (
-              <p role="status" className="mt-3 text-sm text-muted">Loading published packs…</p>
-            ) : null}
-            {packCatalogue.status === "error" ? (
-              <p role="status" className="mt-3 text-sm text-muted">Published packs are unavailable. You can still practice with Any pack.</p>
-            ) : null}
-
-            <div className="mt-7 rounded-xl border border-border bg-background/35 px-4 py-3">
-              <p className="text-sm text-muted">
-                {activeFilterCount === 0 ? "Full catalogue shuffle" : `${activeFilterCount} ${activeFilterCount === 1 ? "filter" : "filters"} active`}
-              </p>
-              <p className="mt-0.5 font-bold">Puzzles rotate without repeats until the available set is complete.</p>
-            </div>
-
-            {error && <p role="alert" className="mt-4 rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger-foreground">{error}</p>}
-
-            <Button size="lg" className="mt-5 w-full" onClick={() => void start()} disabled={loading}>
-              {loading ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin" /> : <Headphones aria-hidden="true" className="size-5" />}
-              {loading ? "Finding your mix…" : "Start practice"}
-            </Button>
-          </CardContent>
-        </Card>
-
-        <div className="space-y-4">
-          <Card>
-            <CardContent>
-              <div className="flex items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-xl border border-info/20 bg-info/10 text-info"><History aria-hidden="true" className="size-5" /></span>
-                <div>
-                  <p className="text-sm text-muted">Practice history</p>
-                  <p className="font-display text-2xl font-semibold tabular-nums">{practiceGames.length} plays</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent>
-              <Layers3 aria-hidden="true" className="size-6 text-score" />
-              <h2 className="mt-4 font-display text-xl font-semibold">Same rules, zero stakes</h2>
-              <p className="mt-2 leading-6 text-muted">Start with one cue, spend points on hints or layers, and learn how arrangements hide in plain sight.</p>
-            </CardContent>
-          </Card>
-          <Card className="bg-primary/[0.055]">
-            <CardContent className="flex gap-3">
-              <Sparkles aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
-              <p className="text-sm leading-6 text-muted"><strong className="text-foreground">Ear-training tip:</strong> lock onto the rhythm before chasing the melody. Timing often survives even the sparsest cue.</p>
-            </CardContent>
-          </Card>
+      <section aria-labelledby="random-practice" className="mt-8 flex flex-col gap-5 border-y border-border py-6 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 id="random-practice" className="font-display text-xl font-semibold">Play a random song</h2>
+          <p className="mt-1 text-sm text-muted">
+            No repeats until the catalogue cycles · {practiceGames.length} {practiceGames.length === 1 ? "play" : "plays"}
+          </p>
         </div>
-      </div>
+        <Button size="lg" className="w-full sm:w-auto sm:min-w-40" onClick={() => void start(false)} disabled={loading}>
+          {loading ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin" /> : null}
+          {loading ? "Finding a song…" : "Start random"}
+        </Button>
+      </section>
+
+      {error ? <p role="alert" className="mt-5 border-l-2 border-danger px-4 py-2 text-sm text-danger-foreground">{error}</p> : null}
+
+      <details className="group border-b border-border">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-bold focus-visible:outline-3 focus-visible:outline-focus focus-visible:outline-offset-3 [&::-webkit-details-marker]:hidden">
+          <span>Filters</span>
+          <span className="inline-flex items-center gap-2 text-sm font-normal text-muted">
+            {activeFilterCount === 0 ? "Optional" : `${activeFilterCount} active`}
+            <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
+          </span>
+        </summary>
+        <div className="border-t border-border py-6">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <FilterSelect label="Genre" name="genre" value={filters.genre} values={options.genre} onChange={updateFilter} />
+            <FilterSelect label="Decade" name="decade" value={filters.decade} values={options.decade} onChange={updateFilter} />
+            <FilterSelect label="Difficulty" name="difficulty" value={filters.difficulty} values={options.difficulty} onChange={updateFilter} />
+            <FilterSelect label="Instrument count" name="instrumentCount" value={filters.instrumentCount} values={options.instrumentCount} onChange={updateFilter} />
+            <FilterSelect label="Completion" name="completion" value={filters.completion} values={options.completion} onChange={updateFilter} />
+            <FilterSelect label="Curated pack" name="packSlug" value={filters.packSlug} values={packOptions} onChange={updateFilter} />
+          </div>
+
+          {packCatalogue.status === "loading" ? <p role="status" className="mt-4 text-sm text-muted">Loading packs…</p> : null}
+          {packCatalogue.status === "error" ? (
+            <p role="status" className="mt-4 text-sm text-muted">Published packs are unavailable. You can still practice with Any pack.</p>
+          ) : null}
+
+          <Button className="mt-6 w-full sm:w-auto sm:min-w-40" onClick={() => void start(true)} disabled={loading}>
+            {loading ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : null}
+            {loading ? "Finding a song…" : "Start practice"}
+          </Button>
+        </div>
+      </details>
     </div>
   );
 }

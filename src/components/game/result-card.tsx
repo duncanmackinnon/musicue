@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, ExternalLink, RotateCcw, Share2, Trophy } from "lucide-react";
+import { Check, ExternalLink, RotateCcw, Share2 } from "lucide-react";
 
 import type { AttemptSnapshot } from "@/types/game";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 
 function formatViewCount(value: string): { compact: string; exact: string } | null {
   if (!/^\d+$/u.test(value)) return null;
@@ -54,119 +53,102 @@ export function ResultCard({ snapshot }: { snapshot: AttemptSnapshot }) {
         await navigator.clipboard.writeText(result.shareText);
         setCopied(true);
       } catch {
-        // The visible share text remains available if clipboard access is blocked.
+        // The share text remains available below if clipboard access is blocked.
       }
     }
   };
 
+  const summary = [
+    `${result.stemsRevealed}/${snapshot.puzzle.slots.length} cues`,
+    `${result.wrongGuesses} ${result.wrongGuesses === 1 ? "miss" : "misses"}`,
+    `${result.hintsUsed} ${result.hintsUsed === 1 ? "hint" : "hints"}`,
+    ...(snapshot.mode === "DAILY" ? [`${result.streak}-day streak`] : []),
+  ];
+
   return (
-    <section aria-labelledby="result-title" className="animate-cue-in overflow-hidden rounded-[var(--radius-hero)] border border-border-strong bg-surface shadow-[var(--shadow-stage)]">
-      <div className="relative overflow-hidden border-b border-border bg-soft px-5 py-8 text-center sm:px-8">
-        <div className="absolute inset-x-0 top-0 mx-auto h-36 max-w-lg rounded-full bg-primary/8 blur-3xl" aria-hidden="true" />
-        {result.answer.artworkUrl ? (
-          // Private artwork is served through an expiring same-origin grant;
-          // administrator-supplied HTTPS covers also need unrestricted hosts.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={result.answer.artworkUrl} alt={`${result.answer.title} cover artwork`} referrerPolicy="no-referrer" className="relative mx-auto size-24 rounded-2xl border border-white/12 object-cover shadow-xl shadow-black/30" />
+    <section aria-labelledby="result-title" className="border-b border-border pb-6 text-center">
+      {result.answer.artworkUrl ? (
+        // Private artwork is served through an expiring same-origin grant.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={result.answer.artworkUrl}
+          alt={`${result.answer.title} cover artwork`}
+          referrerPolicy="no-referrer"
+          className="mx-auto size-20 rounded-xl border border-border object-cover"
+        />
+      ) : null}
+
+      <p className="mt-3 text-sm font-bold text-primary">{solved ? "Correct" : "Answer"}</p>
+      <h2 id="result-title" className="mt-1 font-display text-3xl font-semibold tracking-tight">
+        {result.answer.title}
+      </h2>
+      <p className="mt-1 text-base text-muted">{result.answer.artist}</p>
+
+      {(result.answer.releaseYear || youtubeViews) && (
+        <dl aria-label="Song details" className="mt-2 flex flex-wrap items-center justify-center gap-x-2 text-sm text-muted">
+          {result.answer.releaseYear ? (
+            <div className="inline-flex gap-1">
+              <dt>Released</dt>
+              <dd>{result.answer.releaseYear}</dd>
+            </div>
+          ) : null}
+          {result.answer.releaseYear && youtubeViews ? <span aria-hidden="true">·</span> : null}
+          {youtubeViews ? (
+            <div className="inline-flex gap-1">
+              <dt>YouTube video views</dt>
+              <dd title={`${youtubeViews.exact} YouTube video views`}>
+                {youtubeViews.compact}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      )}
+
+      <p className="mt-4 font-display text-4xl font-semibold text-score tabular-nums">
+        {result.score}<span className="ml-1 text-sm font-normal text-muted">/ 1,000</span>
+      </p>
+      <p className="mt-2 text-sm text-muted">{summary.join(" · ")}</p>
+
+      {typeof result.percentile === "number" ? (
+        <p className="mt-2 text-sm text-muted">Higher than <strong className="text-foreground">{result.percentile}%</strong> of completed plays</p>
+      ) : null}
+
+      <div className="mx-auto mt-5 grid max-w-md gap-2 sm:grid-cols-2">
+        <Button onClick={share}>
+          {copied ? <Check aria-hidden="true" className="size-4" /> : <Share2 aria-hidden="true" className="size-4" />}
+          {copied ? "Copied" : "Share result"}
+        </Button>
+        {result.answer.externalUrl ? (
+          <Button asChild variant="outline">
+            <a href={result.answer.externalUrl} target="_blank" rel="noreferrer">
+              Source video
+              <ExternalLink aria-hidden="true" className="size-4" />
+            </a>
+          </Button>
         ) : (
-          <span className="relative mx-auto grid size-14 place-items-center rounded-2xl border border-score/30 bg-score/10 text-score">
-            <Trophy aria-hidden="true" className="size-7" />
-          </span>
+          <Button asChild variant="outline">
+            <Link href="/practice">
+              <RotateCcw aria-hidden="true" className="size-4" />
+              Practice another
+            </Link>
+          </Button>
         )}
-        <Badge variant={solved ? "default" : "muted"} className="relative mt-4">
-          {solved ? "Signal found" : "Mix complete"}
-        </Badge>
-        <h2 id="result-title" className="relative mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-          {result.answer.title}
-        </h2>
-        <p className="relative mt-1 text-lg text-muted">{result.answer.artist}</p>
-        {(result.answer.releaseYear || youtubeViews) && (
-          <dl aria-label="Song details" className="relative mx-auto mt-4 grid max-w-sm grid-cols-2 gap-2 text-left">
-            {result.answer.releaseYear ? (
-              <div className="rounded-xl border border-border bg-background/35 px-3 py-2.5">
-                <dt className="text-[0.65rem] font-bold tracking-wider text-muted uppercase">Released</dt>
-                <dd className="mt-0.5 font-display text-lg font-semibold tabular-nums">{result.answer.releaseYear}</dd>
-              </div>
-            ) : null}
-            {youtubeViews ? (
-              <div className="rounded-xl border border-border bg-background/35 px-3 py-2.5">
-                <dt className="text-[0.65rem] font-bold tracking-wider text-muted uppercase">YouTube video views</dt>
-                <dd
-                  className="mt-0.5 font-display text-lg font-semibold tabular-nums"
-                  title={`${youtubeViews.exact} YouTube video views`}
-                >
-                  {youtubeViews.compact}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
-        )}
-        <p className="relative mt-5 font-display text-5xl font-semibold tracking-[-0.05em] text-score tabular-nums">
-          {result.score}
-          <span className="ml-1 text-base tracking-normal text-muted">/ 1,000</span>
-        </p>
       </div>
 
-      <div className="p-5 sm:p-7">
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[
-            ["Cues", `${result.stemsRevealed}/${snapshot.puzzle.slots.length}`],
-            ["Misses", String(result.wrongGuesses)],
-            ["Hints", String(result.hintsUsed)],
-            ["Streak", `${result.streak} ${result.streak === 1 ? "day" : "days"}`],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-xl border border-border bg-background/35 px-3 py-3 text-center">
-              <dt className="text-xs font-bold tracking-wider text-muted uppercase">{label}</dt>
-              <dd className="mt-1 font-display text-xl font-semibold tabular-nums">{value}</dd>
+      <details className="mx-auto mt-4 max-w-md border-t border-border pt-3 text-left">
+        <summary className="flex min-h-12 cursor-pointer items-center py-2 text-sm font-bold text-muted">Score and share details</summary>
+        <dl className="grid grid-cols-2 gap-x-5 gap-y-2 py-3 text-sm">
+          {scoreBreakdown.map(([label, value]) => (
+            <div key={label} className="flex items-center justify-between gap-2">
+              <dt className="text-muted">{label}</dt>
+              <dd className="font-bold tabular-nums">{value > 0 ? value : value === 0 ? "—" : value}</dd>
             </div>
           ))}
         </dl>
-
-        <div className="mt-4 rounded-xl border border-border bg-background/35 px-4 py-3">
-          <p className="text-xs font-bold tracking-wider text-muted uppercase">Score breakdown</p>
-          <dl className="mt-2 grid grid-cols-2 gap-x-5 gap-y-2 text-sm sm:grid-cols-4">
-            {scoreBreakdown.map(([label, value]) => (
-              <div key={label} className="flex items-center justify-between gap-2 sm:block">
-                <dt className="text-muted">{label}</dt>
-                <dd className="font-bold tabular-nums text-foreground sm:mt-0.5">{value > 0 ? value : value === 0 ? "—" : value}</dd>
-              </div>
-            ))}
-          </dl>
-          {!solved ? <p className="mt-2 text-xs text-muted">A failed attempt sets the final score to zero.</p> : null}
-        </div>
-
-        {typeof result.percentile === "number" && (
-          <p className="mt-4 rounded-xl border border-info/25 bg-info/8 px-4 py-3 text-center text-sm text-info-foreground">
-            You scored higher than <strong>{result.percentile}%</strong> of completed plays.
-          </p>
-        )}
-
-        <pre className="mt-5 overflow-x-auto rounded-xl border border-border bg-background/55 p-4 font-sans text-sm leading-6 whitespace-pre-wrap text-muted">
+        <pre className="overflow-x-auto rounded-lg border border-border bg-background p-3 font-sans text-sm leading-6 whitespace-pre-wrap text-muted">
           {result.shareText}
         </pre>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <Button onClick={share}>
-            {copied ? <Check aria-hidden="true" className="size-4" /> : <Share2 aria-hidden="true" className="size-4" />}
-            {copied ? "Copied" : "Share result"}
-          </Button>
-          {result.answer.externalUrl ? (
-            <Button asChild variant="outline">
-              <a href={result.answer.externalUrl} target="_blank" rel="noreferrer">
-                Open the source video
-                <ExternalLink aria-hidden="true" className="size-4" />
-              </a>
-            </Button>
-          ) : (
-            <Button asChild variant="outline">
-              <Link href="/practice">
-                <RotateCcw aria-hidden="true" className="size-4" />
-                Practice another
-              </Link>
-            </Button>
-          )}
-        </div>
-      </div>
+      </details>
     </section>
   );
 }

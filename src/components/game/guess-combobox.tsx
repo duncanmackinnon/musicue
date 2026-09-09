@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, KeyboardEvent, useEffect, useId, useRef, useState } from "react";
-import { Check, LoaderCircle, Music2, Search } from "lucide-react";
+import { Check, LoaderCircle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { SearchCandidate } from "@/types/game";
@@ -30,9 +30,7 @@ export function GuessCombobox({
   const blurTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    if (selected || query.trim().length < 2 || disabled) {
-      return;
-    }
+    if (selected || query.trim().length < 2 || disabled) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setSearching(true);
@@ -101,12 +99,9 @@ export function GuessCombobox({
   const showEmptyState = open && !disabled && hasSearchText && results.length === 0 && !searchError;
 
   return (
-    <form onSubmit={submit} className="space-y-2.5">
-      <label htmlFor={inputId} className="block text-sm font-bold text-foreground">
-        Name that song
-      </label>
-      <div className="relative">
-        <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 z-10 size-5 -translate-y-1/2 text-muted" />
+    <form onSubmit={submit} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem]">
+      <label htmlFor={inputId} className="text-sm font-bold sm:col-span-2">Name that song</label>
+      <div className="relative min-w-0">
         <input
           id={inputId}
           role="combobox"
@@ -130,18 +125,18 @@ export function GuessCombobox({
             blurTimer.current = window.setTimeout(() => setOpen(false), 120);
           }}
           onKeyDown={onKeyDown}
-          placeholder="Search title or artist"
-          className="h-14 w-full rounded-xl border border-border-strong bg-background/65 pr-12 pl-12 text-base font-bold text-foreground placeholder:font-normal placeholder:text-muted/80 focus:border-focus focus:outline-none disabled:opacity-50"
+          placeholder="Song title or artist"
+          className="h-12 w-full rounded-[var(--radius-control)] border border-border-strong bg-background px-4 pr-11 text-base text-foreground placeholder:text-muted focus:border-focus disabled:opacity-50"
         />
-        {searching && <LoaderCircle aria-label="Searching" className="absolute top-1/2 right-4 size-5 -translate-y-1/2 animate-spin text-primary" />}
-        {!searching && selected && <Check aria-hidden="true" className="absolute top-1/2 right-4 size-5 -translate-y-1/2 text-primary" />}
+        {searching && <LoaderCircle aria-label="Searching" className="absolute top-1/2 right-3.5 size-4 -translate-y-1/2 animate-spin text-primary" />}
+        {!searching && selected && <Check aria-hidden="true" className="absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-primary" />}
 
         {showOptions && (
           <div
             id={listboxId}
             role="listbox"
             aria-label="Song suggestions"
-            className="relative z-30 mt-2 max-h-64 overflow-y-auto rounded-xl border border-border-strong bg-raised p-1.5 shadow-2xl"
+            className="mt-1 max-h-64 overflow-y-auto rounded-[var(--radius-control)] border border-border-strong bg-raised p-1"
           >
             {results.map((candidate, index) => (
               <button
@@ -154,38 +149,36 @@ export function GuessCombobox({
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => choose(candidate)}
                 className={cn(
-                  "flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left",
-                  index === activeIndex ? "bg-primary/12" : "hover:bg-white/5",
+                  "flex min-h-12 w-full min-w-0 flex-col justify-center rounded-md px-3 py-1.5 text-left",
+                  index === activeIndex ? "bg-primary/10" : "hover:bg-white/5",
                 )}
               >
-                <Music2 aria-hidden="true" className="size-4 shrink-0 text-primary" />
-                <span className="min-w-0">
-                  <span className="block truncate font-bold text-foreground">{candidate.title}</span>
-                  <span className="block truncate text-sm text-muted">{candidate.artist}</span>
-                </span>
+                <span className="block truncate font-bold text-foreground">{candidate.title}</span>
+                <span className="block truncate text-sm text-muted">{candidate.artist}</span>
               </button>
             ))}
           </div>
         )}
         {showEmptyState && (
-          <p role="status" className="relative z-30 mt-2 rounded-xl border border-border-strong bg-raised px-4 py-3 text-sm text-muted shadow-2xl">
-            {searching ? "Listening for matches…" : "No catalogue match. Submit an exact title if you know it."}
+          <p role="status" className="mt-1 rounded-[var(--radius-control)] border border-border-strong bg-raised px-3 py-2 text-sm text-muted">
+            {searching ? "Searching…" : "No match. You can still submit an exact title."}
           </p>
         )}
       </div>
-      {searchError && (
-        <p id={`${inputId}-status`} role="status" className="text-sm text-score">
-          {searchError}
-        </p>
-      )}
       <Button
         type="submit"
-        className="w-full"
+        aria-label="Submit guess"
+        className="w-full self-start"
         disabled={disabled || loading || query.trim().length === 0}
       >
         {loading && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
-        Submit guess
+        Guess
       </Button>
+      {searchError && (
+        <p id={`${inputId}-status`} role="status" className="text-sm text-score sm:col-span-2">
+          {searchError}
+        </p>
+      )}
     </form>
   );
 }

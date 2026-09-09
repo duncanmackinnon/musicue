@@ -1,4 +1,4 @@
-import { AudioLines, CircleDot, Drum, Guitar, KeyboardMusic, LockKeyhole, Music2, Sparkles } from "lucide-react";
+import { AudioLines, Drum, Guitar, KeyboardMusic, LockKeyhole, Music2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { InstrumentSlot } from "@/types/game";
@@ -14,7 +14,7 @@ function InstrumentGlyph({ instrument }: { instrument: string }) {
         : key.includes("synth") || key.includes("string")
           ? AudioLines
           : Music2;
-  return <Icon aria-hidden="true" className="size-5" strokeWidth={1.8} />;
+  return <Icon aria-hidden="true" className="size-4" strokeWidth={1.8} />;
 }
 
 export function CueRack({
@@ -32,7 +32,7 @@ export function CueRack({
   return (
     <ol
       aria-label={terminal ? `All ${slots.length} layers available` : `${availableCount} of ${slots.length} instrument layers revealed`}
-      className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2"
+      className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:grid-cols-3"
     >
       {slots.map((slot, index) => {
         const live = terminal || index < revealedCount;
@@ -42,32 +42,23 @@ export function CueRack({
           <li
             key={`${slot.slot}-${slot.label}`}
             className={cn(
-              "relative flex min-h-16 items-center gap-3 overflow-hidden rounded-xl border px-3.5 py-2.5 transition-[border-color,background-color,opacity]",
-              live ? "border-primary/30 bg-primary/[0.07]" : "border-border bg-background/35 text-muted",
-              isNew && "animate-cue-in border-primary/65 shadow-[var(--shadow-cue)]",
+              "flex min-h-14 min-w-0 items-center gap-2.5 rounded-lg border px-3 py-2",
+              live ? "border-primary/25 bg-primary/[0.055]" : "border-border bg-transparent text-muted",
+              isNew && "border-primary/60",
             )}
           >
-            <span
-              className={cn(
-                "grid size-10 shrink-0 place-items-center rounded-lg border",
-                live ? "border-primary/25 bg-primary/10 text-primary" : "border-border bg-white/[0.025] text-muted",
-              )}
-            >
+            <span className={cn("shrink-0", live ? "text-primary" : "text-muted")}>
               {live ? <InstrumentGlyph instrument={slot.instrument} /> : <LockKeyhole aria-hidden="true" className="size-4" />}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[0.68rem] font-bold tracking-[0.16em] text-muted uppercase">
-                Cue {String(index + 1).padStart(2, "0")}
+              <span className="block text-[0.65rem] font-bold tracking-[0.12em] text-muted uppercase">
+                {String(index + 1).padStart(2, "0")}
               </span>
-              <span className={cn("block font-bold leading-5", live ? "text-foreground" : "text-muted")}>{slot.label}</span>
+              <span className={cn("block truncate text-sm font-bold", live ? "text-foreground" : "text-muted")} title={slot.label}>
+                {slot.label}
+              </span>
             </span>
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 text-xs font-bold",
-                isNew ? "text-score" : live ? "text-primary" : "text-muted",
-              )}
-            >
-              {isNew ? <Sparkles aria-hidden="true" className="size-3.5" /> : live ? <CircleDot aria-hidden="true" className="size-3.5" /> : null}
+            <span className={cn("text-[0.65rem] font-bold", isNew ? "text-score" : live ? "text-primary" : "text-muted")}>
               {state}
             </span>
           </li>

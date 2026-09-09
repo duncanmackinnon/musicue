@@ -148,7 +148,7 @@ export async function expectSeeded(page: Page) {
 export async function openDaily(page: Page) {
   await page.goto("/play/today");
   await expect(page.getByRole("combobox", { name: "Name that song" })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("heading", { name: /in the mix\?/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Guess the song", exact: true })).toBeVisible();
 }
 
 export async function submitGuess(page: Page, text: string) {

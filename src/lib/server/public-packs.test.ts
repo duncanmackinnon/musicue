@@ -74,6 +74,21 @@ describe("public pack projections", () => {
     expect(serialized).not.toContain("CANARY ANSWER");
   });
 
+  it("uses clear public copy for the managed song library", () => {
+    const detail = toPublicPackDetail({
+      ...packRecord,
+      slug: "private-library",
+      title: "Private Library",
+      description: "Review-approved recordings separated locally for private MusiCue play.",
+    });
+
+    expect(detail).toMatchObject({
+      slug: "private-library",
+      title: "Song Library",
+      description: "Popular songs ready to play.",
+    });
+  });
+
   it("lists only packs whose complete sequence is currently public", async () => {
     mocks.findMany.mockResolvedValue([packRecord]);
 

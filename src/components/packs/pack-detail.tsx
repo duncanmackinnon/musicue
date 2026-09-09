@@ -3,15 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Check, Headphones, Layers3, LoaderCircle, Radio, RotateCw, Route } from "lucide-react";
+import { ArrowLeft, Check, LoaderCircle, RotateCw } from "lucide-react";
 
 import type { AttemptSnapshot } from "@/types/game";
 import type { PublicPackDetail } from "@/types/packs";
 import { tagAttemptWithPack, usePlayerStatistics } from "@/hooks/use-player-statistics";
-import { PackArt, patternForPack } from "@/components/packs/pack-art";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 
 type ApiErrorPayload = { error?: { message?: string } };
 
@@ -92,95 +89,76 @@ export function PackDetail({ slug }: { slug: string }) {
 
   if (packLoading) {
     return (
-      <div className="py-6 sm:py-10">
-        <Link href="/packs" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-sm font-bold text-muted hover:text-foreground">
+      <div className="mx-auto max-w-4xl py-6 sm:py-10">
+        <Link href="/packs" className="inline-flex min-h-12 items-center gap-1.5 rounded-lg text-sm font-bold text-muted hover:text-foreground">
           <ArrowLeft aria-hidden="true" className="size-4" />All packs
         </Link>
-        <div role="status" className="mt-3 flex min-h-[28rem] items-center justify-center gap-3 rounded-[var(--radius-hero)] border border-border bg-surface text-muted">
+        <p role="status" className="mt-5 flex min-h-12 items-center gap-3 border-y border-border py-4 text-sm text-muted">
           <LoaderCircle aria-hidden="true" className="size-5 animate-spin text-primary" />
           Loading pack…
-        </div>
+        </p>
       </div>
     );
   }
 
   if (!pack || packError) {
     return (
-      <div className="mx-auto flex min-h-[70dvh] max-w-xl items-center py-10">
-        <Card className="w-full text-center">
-          <CardContent className="py-11">
-            <AlertTriangle aria-hidden="true" className="mx-auto size-9 text-score" />
-            <h1 className="mt-4 font-display text-2xl font-semibold">Pack unavailable</h1>
-            <p role="alert" className="mx-auto mt-2 max-w-sm leading-6 text-muted">{packError ?? "This published pack could not be found."}</p>
-            <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-              <Button variant="outline" onClick={retry}>
-                <RotateCw aria-hidden="true" className="size-4" />Retry
-              </Button>
-              <Button asChild><Link href="/packs">Browse published packs</Link></Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <section className="mx-auto max-w-xl py-16 sm:py-24" aria-labelledby="pack-unavailable-title">
+        <h1 id="pack-unavailable-title" className="font-display text-3xl font-semibold">Pack unavailable</h1>
+        <p role="alert" className="mt-3 leading-7 text-muted">{packError ?? "This pack could not be found."}</p>
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          <Button variant="outline" onClick={retry}>
+            <RotateCw aria-hidden="true" className="size-4" />Retry
+          </Button>
+          <Button asChild><Link href="/packs">Browse packs</Link></Button>
+        </div>
+      </section>
     );
   }
 
   return (
-    <div className="py-6 sm:py-10">
-      <Link href="/packs" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-sm font-bold text-muted hover:text-foreground">
+    <div className="mx-auto max-w-4xl py-6 sm:py-10">
+      <Link href="/packs" className="inline-flex min-h-12 items-center gap-1.5 rounded-lg text-sm font-bold text-muted hover:text-foreground">
         <ArrowLeft aria-hidden="true" className="size-4" />All packs
       </Link>
-      <div className="mt-3 grid overflow-hidden rounded-[var(--radius-hero)] border border-border-strong bg-surface shadow-[var(--shadow-stage)] lg:grid-cols-[0.88fr_1.12fr]">
-        <PackArt pattern={patternForPack(pack.slug)} className="h-72 lg:h-full lg:min-h-[28rem]" />
-        <div className="p-6 sm:p-9 lg:p-12">
-          <Badge variant="score"><Layers3 aria-hidden="true" className="size-3.5" />{pack.itemCount} puzzle sequence</Badge>
-          <h1 className="mt-4 font-display text-4xl font-semibold tracking-[-0.05em] sm:text-5xl">{pack.title}</h1>
-          <p className="mt-4 max-w-xl text-lg leading-8 text-muted">{pack.description || "A curated progressive listening run."}</p>
-          <div className="mt-7 flex flex-wrap gap-3 text-sm font-bold text-muted">
-            <span className="rounded-full border border-border bg-background/35 px-3 py-1.5">{pack.difficulty}</span>
-            <span className="rounded-full border border-border bg-background/35 px-3 py-1.5">Sequential play</span>
-            <span className="rounded-full border border-border bg-background/35 px-3 py-1.5">No streak impact</span>
-          </div>
-          {startError && <p role="alert" className="mt-5 rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger-foreground">{startError}</p>}
-          <Button size="lg" className="mt-7 w-full sm:w-auto sm:min-w-52" onClick={() => void start()} disabled={starting}>
-            {starting ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin" /> : <Headphones aria-hidden="true" className="size-5" />}
+      <header className="mt-6 border-b border-border pb-8 sm:flex sm:items-end sm:justify-between sm:gap-8">
+        <div className="max-w-2xl">
+          <p className="text-sm font-bold text-muted">{pack.itemCount} puzzles · {pack.difficulty} · Sequential</p>
+          <h1 className="mt-2 font-display text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">{pack.title}</h1>
+          <p className="mt-3 leading-7 text-muted">{pack.description || "A progressive listening collection."}</p>
+        </div>
+        <div className="mt-6 shrink-0 sm:mt-0">
+          <Button size="lg" className="w-full sm:min-w-40" onClick={() => void start()} disabled={starting}>
+            {starting ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin" /> : null}
             {solved ? "Continue pack" : "Start pack"}
           </Button>
         </div>
-      </div>
+      </header>
 
-      <section aria-labelledby="pack-route" className="mt-8 grid gap-5 lg:grid-cols-[1fr_20rem]">
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold tracking-[0.14em] text-primary uppercase">Listening route</p>
-                <h2 id="pack-route" className="mt-1 font-display text-xl font-semibold">Your progression</h2>
-              </div>
-              <Route aria-hidden="true" className="size-5 text-muted" />
-            </div>
-            <ol className="mt-5 grid grid-cols-5 gap-2 sm:grid-cols-8 lg:grid-cols-10" aria-label={`${solved} of ${pack.itemCount} pack puzzles completed`}>
-              {pack.steps.map((step, index) => {
-                const complete = index < solved;
-                const current = index === solved;
-                return (
-                  <li key={step.ordinal} className="text-center">
-                    <span className={`mx-auto grid size-10 place-items-center rounded-full border font-display text-sm font-bold ${complete ? "border-primary bg-primary text-primary-foreground" : current ? "border-score bg-score/10 text-score" : "border-border bg-background/40 text-muted"}`}>
-                      {complete ? <Check aria-hidden="true" className="size-4" /> : step.ordinal}
-                    </span>
-                    <span className="mt-2 block text-[0.68rem] font-bold text-muted">{complete ? "Solved" : current ? "Next" : "Queued"}</span>
-                  </li>
-                );
-              })}
-            </ol>
-          </CardContent>
-        </Card>
-        <Card className="bg-primary/[0.055]">
-          <CardContent>
-            <Radio aria-hidden="true" className="size-6 text-primary" />
-            <h2 className="mt-3 font-display text-lg font-semibold">Pack flow</h2>
-            <p className="mt-1 text-sm leading-6 text-muted">The server selects the first unplayed item in this published order. Refreshing restores its protected attempt.</p>
-          </CardContent>
-        </Card>
+      {startError ? <p role="alert" className="mt-5 border-l-2 border-danger px-4 py-2 text-sm text-danger-foreground">{startError}</p> : null}
+
+      <section aria-labelledby="pack-route" className="pt-8">
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 id="pack-route" className="font-display text-xl font-semibold">Progress</h2>
+          <p className="text-sm text-muted tabular-nums">{solved} of {pack.itemCount}</p>
+        </div>
+        <ol className="mt-5 grid grid-cols-6 gap-2 sm:grid-cols-10" aria-label={`${solved} of ${pack.itemCount} pack puzzles completed`}>
+          {pack.steps.map((step, index) => {
+            const complete = index < solved;
+            const current = index === solved;
+            const status = complete ? "Solved" : current ? "Next" : "Queued";
+            return (
+              <li key={step.ordinal} aria-label={`Puzzle ${step.ordinal}: ${status}`}>
+                <span
+                  aria-hidden="true"
+                  className={`grid size-10 place-items-center rounded-full border font-display text-sm font-bold ${complete ? "border-primary bg-primary text-primary-foreground" : current ? "border-score text-score" : "border-border text-muted"}`}
+                >
+                  {complete ? <Check aria-hidden="true" className="size-4" /> : step.ordinal}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       </section>
     </div>
   );

@@ -24,7 +24,7 @@ test.describe("daily attempt lifecycle", () => {
     await expect(page.getByText("Miss 1", { exact: true })).toBeVisible();
     await expect(page.getByText("825", { exact: true })).toBeVisible();
 
-    const manualReveal = await clickAttemptAction(page, "Next cue", "reveal");
+    const manualReveal = await clickAttemptAction(page, /^Next\b/u, "reveal");
     expect(manualReveal.ok(), await manualReveal.text()).toBeTruthy();
     await expect(page.getByText("700", { exact: true })).toBeVisible();
 
@@ -32,13 +32,15 @@ test.describe("daily attempt lifecycle", () => {
     expect(correct.ok(), await correct.text()).toBeTruthy();
     await expect(page.getByRole("heading", { name: answer, exact: true })).toBeVisible();
     await expect(page.getByText("700", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText(/1 miss/i)).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: answer }).locator("p").filter({ hasText: /1 miss/i }),
+    ).toBeVisible();
 
     const completedUrl = page.url();
     await page.reload();
     await expect(page).toHaveURL(completedUrl);
     await expect(page.getByRole("heading", { name: answer, exact: true })).toBeVisible();
-    await expect(page.getByText("Every cue is unlocked", { exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: /^All \d+ layers available$/u })).toBeVisible();
   });
 
   test("a normalized duplicate is penalty-free and giving up on the final cue fails at zero", async ({ page }) => {
@@ -55,11 +57,11 @@ test.describe("daily attempt lifecycle", () => {
     await expect(page.getByText("825", { exact: true })).toBeVisible();
     await expect(page.getByText("Miss 1", { exact: true })).toBeVisible();
 
-    const nextCue = page.getByRole("button", { name: "Next cue" });
+    const nextCue = page.getByRole("button", { name: /^Next\b/u });
     const giveUpButton = page.getByRole("button", { name: "Give up" });
     for (let index = 0; index < 6 && !await giveUpButton.isVisible().catch(() => false); index += 1) {
       await expect(nextCue).toBeVisible();
-      const revealResponse = await clickAttemptAction(page, "Next cue", "reveal");
+      const revealResponse = await clickAttemptAction(page, /^Next\b/u, "reveal");
       const revealSnapshot = await revealResponse.json() as AttemptSnapshotFixture;
       expect(revealResponse.ok(), JSON.stringify(revealSnapshot)).toBeTruthy();
       await expect(page.getByRole("list", {
@@ -72,6 +74,6 @@ test.describe("daily attempt lifecycle", () => {
 
     await expect(page.getByRole("heading", { name: /full mix/i })).toBeVisible();
     await expect(page.getByText(/0\s*\/\s*1,000/)).toBeVisible();
-    await expect(page.getByText("Every cue is unlocked", { exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: /^All \d+ layers available$/u })).toBeVisible();
   });
 });

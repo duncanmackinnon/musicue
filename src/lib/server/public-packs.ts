@@ -68,12 +68,23 @@ function difficultyLabel(items: PublicPackRecord["items"]): PublicPackSummary["d
   return "Medium";
 }
 
+function publicPackCopy(pack: Pick<PublicPackRecord, "slug" | "title" | "description">) {
+  if (pack.slug === "private-library") {
+    return {
+      title: "Song Library",
+      description: "Popular songs ready to play.",
+    };
+  }
+  return { title: pack.title, description: pack.description };
+}
+
 export function toPublicPackDetail(pack: PublicPackRecord): PublicPackDetail {
   const ordered = [...pack.items].sort((left, right) => left.position - right.position);
+  const copy = publicPackCopy(pack);
   return {
     slug: pack.slug,
-    title: pack.title,
-    description: pack.description,
+    title: copy.title,
+    description: copy.description,
     itemCount: ordered.length,
     difficulty: difficultyLabel(ordered),
     // Pack order is public, but revision/song identifiers remain server-only.

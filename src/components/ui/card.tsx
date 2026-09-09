@@ -6,7 +6,7 @@ function Card({ className, ...props }: React.ComponentProps<"section">) {
   return (
     <section
       className={cn(
-        "rounded-[var(--radius-card)] border border-border bg-surface/92 shadow-[var(--shadow-stage)] backdrop-blur-sm",
+        "rounded-[var(--radius-card)] border border-border bg-surface",
         className,
       )}
       {...props}
