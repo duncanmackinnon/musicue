@@ -153,9 +153,9 @@ async function main(): Promise<void> {
     "!postcss.config.mjs",
     "!tsconfig.json",
     "!vercel.json",
-    "!src/",
+    "!src",
     "!src/**",
-    "!public/",
+    "!public",
     "!public/**",
   ];
   requireCondition(

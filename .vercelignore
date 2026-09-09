@@ -12,7 +12,7 @@
 !tsconfig.json
 !vercel.json
 
-!src/
+!src
 !src/**
-!public/
+!public
 !public/**
