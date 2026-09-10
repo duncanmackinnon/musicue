@@ -14,7 +14,8 @@ export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams.get("q") ?? "";
-  if (normalizeCatalogueText(query).length < 2) return noStoreJson([] satisfies SearchCandidate[]);
+  const queryKey = normalizeCatalogueText(query);
+  if (queryKey.length < 2 || queryKey.length > 120) return noStoreJson([] satisfies SearchCandidate[]);
   const session = await requireAnonymousSession(request);
   const limit = await consumeRateLimit({
     principal: session?.id ?? requestIpPrincipal(request),
@@ -31,7 +32,8 @@ export async function GET(request: NextRequest) {
   const songs = await db.song.findMany({
     where: currentPlayerSongWhere(playerAccessForRequest(request)),
     include: { artist: { include: { aliases: true } }, answerVariants: true },
-    take: 250,
+    orderBy: [{ youtubeViewCount: "desc" }, { title: "asc" }],
+    take: 1_000,
   });
   const matches = rankCatalogueMatches(songs.map((song) => ({
     id: song.id,
@@ -41,6 +43,7 @@ export async function GET(request: NextRequest) {
     normalizedArtist: song.artist.normalizedName,
     titleAliases: song.answerVariants.map((variant) => variant.value),
     artistAliases: song.artist.aliases.map((alias) => alias.value),
+    youtubeViewCount: song.youtubeViewCount,
   })), query);
   return noStoreJson(matches.map((song): SearchCandidate => ({
     token: createCandidateToken(song.id),

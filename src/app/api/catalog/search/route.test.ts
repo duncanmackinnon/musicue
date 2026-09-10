@@ -38,6 +38,44 @@ afterEach(() => {
 });
 
 describe("catalogue search access", () => {
+  it("returns typo-tolerant candidates without exposing accepted aliases", async () => {
+    mocks.findMany.mockResolvedValue([
+      {
+        id: "seven-nation-army",
+        title: "Seven Nation Army",
+        normalizedTitle: "seven nation army",
+        youtubeViewCount: 800_000_000,
+        artist: {
+          name: "The White Stripes",
+          normalizedName: "the white stripes",
+          aliases: [{ value: "White Stripes" }],
+        },
+        answerVariants: [{ value: "Seven Nation" }],
+      },
+    ]);
+    const request = {
+      nextUrl: new URL("https://musicue.example/api/catalog/search?q=white%20strpes"),
+    } as NextRequest;
+
+    const response = await GET(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual([{
+      token: "candidate-seven-nation-army",
+      title: "Seven Nation Army",
+      artist: "The White Stripes",
+      display: "Seven Nation Army — The White Stripes",
+    }]);
+    expect(payload[0]).not.toHaveProperty("titleAliases");
+    expect(payload[0]).not.toHaveProperty("artistAliases");
+    expect(payload[0]).not.toHaveProperty("answerVariants");
+    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      orderBy: [{ youtubeViewCount: "desc" }, { title: "asc" }],
+      take: 1_000,
+    }));
+  });
+
   it("uses the private song branch only under the complete local gate", async () => {
     vi.stubEnv("PRIVATE_LIBRARY_MODE", "true");
     vi.stubEnv("DATABASE_KIND", "sqlite");
