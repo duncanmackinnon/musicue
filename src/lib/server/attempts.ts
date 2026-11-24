@@ -1,8 +1,10 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { productConfig } from "@/config/product";
 import { acceptedAnswerKeys, normalizeCatalogueText } from "@/lib/catalog/normalize";
 import { buildTerminalAnswerDetails } from "@/lib/catalog/terminal-answer";
+import { serializeVerifiedYouTubeViewCount } from "@/lib/catalog/youtube-provenance";
 import { transitionAttempt, type AttemptDomainAction } from "@/lib/game/state-machine";
 import { isSemanticDuplicate, mutationPrecondition } from "@/lib/game/mutation-guards";
 import { currentPuzzleDay } from "@/lib/game/time";
@@ -56,6 +58,7 @@ export type AttemptRecord = Prisma.AttemptGetPayload<{ include: typeof attemptIn
 const dailyPuzzleInclude = {
   revision: {
     include: {
+      arrangement: { include: { song: true } },
       stems: { orderBy: { slot: "asc" } },
     },
   },
@@ -121,6 +124,8 @@ export function toPublicPuzzle(puzzle: DailyPuzzleRecord): PublicPuzzle {
     dateKey: puzzle.dateKey,
     nextRolloverAt: day.nextRolloverAt,
     durationSeconds: puzzle.revision.durationMs / 1000,
+    releaseYear: puzzle.revision.arrangement.song.releaseYear,
+    youtubeViewCount: serializeVerifiedYouTubeViewCount(puzzle.revision.arrangement.song),
     slots: puzzle.revision.stems.map((stem) => ({
       slot: stem.slot,
       instrument: stem.instrument,
@@ -135,7 +140,7 @@ export async function getTodayPuzzle(
 ): Promise<DailyPuzzleRecord | null> {
   const db = await database();
   const { dateKey } = dateContext();
-  return db.dailyPuzzle.findFirst({
+  const existingPublished = await db.dailyPuzzle.findFirst({
     where: {
       dateKey,
       published: true,
@@ -143,6 +148,92 @@ export async function getTodayPuzzle(
     },
     include: dailyPuzzleInclude,
   });
+  if (existingPublished) return existingPublished;
+
+  const eligibleRevisions = await db.arrangementRevision.findMany({
+    where: currentPlayerRevisionWhere(access),
+    select: { id: true },
+    orderBy: { id: "asc" },
+  });
+  if (eligibleRevisions.length === 0) return null;
+
+  const existingForDate = await db.dailyPuzzle.findUnique({
+    where: { dateKey },
+    select: {
+      id: true,
+      revisionId: true,
+      published: true,
+      _count: { select: { attempts: true } },
+    },
+  });
+  if (existingForDate?.published) return null;
+
+  const recentLimit = Math.min(14, Math.max(0, eligibleRevisions.length - 1));
+  const recentRows = recentLimit > 0
+    ? await db.dailyPuzzle.findMany({
+        where: {
+          published: true,
+          dateKey: { lt: dateKey },
+        },
+        orderBy: { dateKey: "desc" },
+        take: recentLimit,
+        select: { revisionId: true },
+      })
+    : [];
+  const recentIds = new Set(recentRows.map((row) => row.revisionId));
+  const freshPool = eligibleRevisions.filter((revision) => !recentIds.has(revision.id));
+  const pool = freshPool.length > 0 ? freshPool : eligibleRevisions;
+  const digest = createHash("sha256").update(`rolling-daily:${dateKey}`).digest();
+  const chosen = pool[digest.readUInt32BE(0) % pool.length];
+  if (!chosen) return null;
+
+  if (existingForDate && !existingForDate.published && existingForDate._count.attempts === 0) {
+    const preScheduledEligible = eligibleRevisions.some(
+      (revision) => revision.id === existingForDate.revisionId,
+    );
+    return db.dailyPuzzle.update({
+      where: { id: existingForDate.id },
+      data: {
+        revisionId: preScheduledEligible ? existingForDate.revisionId : chosen.id,
+        published: true,
+      },
+      include: dailyPuzzleInclude,
+    });
+  }
+  if (existingForDate) return null;
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const aggregate = await db.dailyPuzzle.aggregate({ _max: { puzzleNumber: true } });
+    const nextPuzzleNumber = (aggregate._max.puzzleNumber ?? 0) + 1;
+    try {
+      return await db.dailyPuzzle.create({
+        data: {
+          dateKey,
+          puzzleNumber: nextPuzzleNumber,
+          revisionId: chosen.id,
+          published: true,
+        },
+        include: dailyPuzzleInclude,
+      });
+    } catch (error) {
+      const raced = await db.dailyPuzzle.findFirst({
+        where: {
+          dateKey,
+          published: true,
+          revision: currentPlayerRevisionWhere(access),
+        },
+        include: dailyPuzzleInclude,
+      });
+      if (raced) return raced;
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+      if (code !== "P2002" || attempt === 2) {
+        throw error;
+      }
+    }
+  }
+  return null;
 }
 
 async function terminalResult(
@@ -266,6 +357,8 @@ export async function toAttemptSnapshot(
     dateKey: attempt.dailyPuzzle?.dateKey ?? day.dateKey,
     nextRolloverAt: day.nextRolloverAt,
     durationSeconds: attempt.revision.durationMs / 1000,
+    releaseYear: attempt.revision.arrangement.song.releaseYear,
+    youtubeViewCount: serializeVerifiedYouTubeViewCount(attempt.revision.arrangement.song),
     slots: attempt.revision.stems.map((stem) => ({
       slot: stem.slot,
       instrument: stem.instrument,
@@ -409,6 +502,7 @@ export async function startDailyAttempt(
 }
 
 type PracticeFilters = {
+  minimumViews?: number;
   genre?: string;
   decade?: number;
   difficulty?: string;
@@ -439,6 +533,11 @@ export async function selectPracticeAttempt(
         arrangement: {
           ...(filters.difficulty ? { difficulty: filters.difficulty.toUpperCase() } : {}),
           song: {
+            ...(filters.minimumViews ? {
+              youtubeViewCount: { gte: BigInt(filters.minimumViews) },
+              youtubeViewsVerified: true,
+              demo: false,
+            } : {}),
             ...(filters.decade ? { releaseYear: { gte: filters.decade, lt: filters.decade + 10 } } : {}),
             ...(filters.genre ? { genres: { some: { genre: { slug: normalizeCatalogueText(filters.genre).replaceAll(" ", "-") } } } } : {}),
           },

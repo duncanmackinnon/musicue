@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { AttemptSnapshot } from "@/types/game";
@@ -55,17 +55,14 @@ const snapshot: AttemptSnapshot = {
 afterEach(cleanup);
 
 describe("ResultCard", () => {
-  it("shows the release year and JSON-safe YouTube video view count", () => {
+  it("reveals the answer without repeating the pre-reveal clues", () => {
     render(<ResultCard snapshot={snapshot} />);
 
-    const details = screen.getByLabelText("Song details");
-    expect(within(details).getByText("Released")).toBeVisible();
-    expect(within(details).getByText("1998")).toBeVisible();
-    expect(within(details).getByText("YouTube video views")).toBeVisible();
-    expect(within(details).getByText("123.5M")).toHaveAttribute(
-      "title",
-      "123,456,789 YouTube video views",
-    );
+    expect(screen.getByRole("heading", { name: "A Popular Song" })).toBeVisible();
+    expect(screen.getByText("Current Artist")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Source video" })).toHaveAttribute("href", snapshot.result?.answer.externalUrl);
+    expect(screen.queryByText("1998")).not.toBeInTheDocument();
+    expect(screen.queryByText("YouTube video views")).not.toBeInTheDocument();
   });
 
   it("omits unavailable song metadata without empty placeholders", () => {

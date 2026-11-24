@@ -50,6 +50,7 @@ describe("PracticeSelector", () => {
     expect(screen.getByRole("option", { name: "2 instruments" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "3 instruments" })).toBeInTheDocument();
     await user.selectOptions(screen.getByRole("combobox", { name: "Genre" }), "Rock");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Minimum YouTube views" }), "100000000");
     await user.selectOptions(screen.getByRole("combobox", { name: "Decade" }), "2000");
     await user.selectOptions(screen.getByRole("combobox", { name: "Difficulty" }), "HARD");
     await user.selectOptions(screen.getByRole("combobox", { name: "Instrument count" }), "5");
@@ -62,13 +63,14 @@ describe("PracticeSelector", () => {
     const request = practiceCall?.[1] as RequestInit;
     expect(JSON.parse(String(request.body))).toEqual({
       genre: "Rock",
+      minimumViews: 100_000_000,
       decade: 2000,
       difficulty: "HARD",
       instrumentCount: 5,
       completion: "COMPLETED",
       packSlug: "admin-published-pack",
     });
-  });
+  }, 15_000);
 
   it("keeps Any pack usable when the pack catalogue is unavailable", async () => {
     const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {

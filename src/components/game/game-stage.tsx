@@ -11,6 +11,7 @@ import { AudioConsole } from "@/components/game/audio-console";
 import { CueRack } from "@/components/game/cue-rack";
 import { GuessCombobox } from "@/components/game/guess-combobox";
 import { ResultCard } from "@/components/game/result-card";
+import { SongClues } from "@/components/game/song-clues";
 import { Countdown } from "@/components/home/countdown";
 import { Button } from "@/components/ui/button";
 
@@ -111,6 +112,8 @@ export function GameStage({ source }: { source: AttemptSource }) {
       </header>
 
       {snapshot.result ? <div className="mb-6"><ResultCard snapshot={snapshot} /></div> : null}
+
+      {active ? <SongClues puzzle={puzzle} /> : null}
 
       <AudioConsole
         state={audio.state}

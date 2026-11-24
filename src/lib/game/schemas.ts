@@ -17,6 +17,7 @@ export const guessMutationSchema = attemptMutationSchema.extend({
 });
 
 export const practiceSelectionSchema = z.object({
+  minimumViews: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   genre: z.string().trim().max(64).optional(),
   decade: z.number().int().min(1000).max(3000).optional(),
   difficulty: z.string().trim().max(32).optional(),

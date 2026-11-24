@@ -19,6 +19,9 @@ test.describe("daily attempt lifecycle", () => {
     const answer = todayAnswerFromSeed();
     await openDaily(page);
 
+    await expect(page.getByLabel("Song clues")).toContainText("Released");
+    await expect(page.getByRole("heading", { name: answer, exact: true })).not.toBeVisible();
+
     const wrong = await submitGuess(page, "Definitely Not This Public Domain Tune");
     expect(wrong.ok(), await wrong.text()).toBeTruthy();
     await expect(page.getByText("Miss 1", { exact: true })).toBeVisible();
@@ -31,6 +34,8 @@ test.describe("daily attempt lifecycle", () => {
     const correct = await submitSelectedGuess(page, answer);
     expect(correct.ok(), await correct.text()).toBeTruthy();
     await expect(page.getByRole("heading", { name: answer, exact: true })).toBeVisible();
+    await expect(page.getByLabel("Song clues")).not.toBeVisible();
+    await expect(page.getByLabel("Song details")).not.toBeVisible();
     await expect(page.getByText("700", { exact: true }).first()).toBeVisible();
     await expect(
       page.getByRole("region", { name: answer }).locator("p").filter({ hasText: /1 miss/i }),

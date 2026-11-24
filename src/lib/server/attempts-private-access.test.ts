@@ -41,6 +41,7 @@ import {
   loadOwnedAttempt,
   startPartyRound,
   toAttemptSnapshot,
+  toPublicPuzzle,
   type AttemptRecord,
 } from "@/lib/server/attempts";
 
@@ -207,6 +208,7 @@ describe("private attempt media grants", () => {
     const snapshot = await toAttemptSnapshot(privateAttempt());
 
     expect(snapshot.result).toBeUndefined();
+    expect(snapshot.puzzle).toMatchObject({ releaseYear: 2024, youtubeViewCount: "10000000" });
     expect(snapshot.media).toHaveLength(1);
     expect(snapshot.media[0]?.slot).toBe(1);
     const serialized = JSON.stringify(snapshot);
@@ -227,6 +229,32 @@ describe("private attempt media grants", () => {
     ]) {
       expect(serialized).not.toContain(canary);
     }
+  });
+
+  it("exposes only the year and verified views in the daily puzzle clues", () => {
+    const revision = privateAttempt().revision;
+    const puzzle = {
+      id: "daily-private",
+      dateKey: "2026-09-24",
+      puzzleNumber: 42,
+      revisionId: "private-revision",
+      published: true,
+      createdAt: new Date("2026-09-24T00:00:00.000Z"),
+      revision,
+    } satisfies Parameters<typeof toPublicPuzzle>[0];
+
+    const publicPuzzle = toPublicPuzzle(puzzle);
+    expect(publicPuzzle).toMatchObject({ releaseYear: 2024, youtubeViewCount: "10000000" });
+    const serialized = JSON.stringify(publicPuzzle);
+    for (const hidden of ["Private Signal", "Private Artist", "abcdefghijk", "private-song", "ARTWORK_STORAGE_CANARY"]) {
+      expect(serialized).not.toContain(hidden);
+    }
+
+    revision.arrangement.song.youtubeViewsVerified = false;
+    expect(toPublicPuzzle(puzzle).youtubeViewCount).toBeNull();
+    revision.arrangement.song.youtubeViewsVerified = true;
+    revision.arrangement.song.demo = true;
+    expect(toPublicPuzzle(puzzle).youtubeViewCount).toBeNull();
   });
 
   it("conceals an operator attempt after cookie expiry without mutating it", async () => {

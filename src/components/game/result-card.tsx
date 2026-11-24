@@ -7,31 +7,12 @@ import { Check, ExternalLink, RotateCcw, Share2 } from "lucide-react";
 import type { AttemptSnapshot } from "@/types/game";
 import { Button } from "@/components/ui/button";
 
-function formatViewCount(value: string): { compact: string; exact: string } | null {
-  if (!/^\d+$/u.test(value)) return null;
-  try {
-    const count = BigInt(value);
-    return {
-      compact: new Intl.NumberFormat("en-US", {
-        notation: "compact",
-        maximumFractionDigits: 1,
-      }).format(count),
-      exact: new Intl.NumberFormat("en-US").format(count),
-    };
-  } catch {
-    return null;
-  }
-}
-
 export function ResultCard({ snapshot }: { snapshot: AttemptSnapshot }) {
   const result = snapshot.result;
   const [copied, setCopied] = useState(false);
   if (!result) return null;
 
   const solved = snapshot.status === "SOLVED";
-  const youtubeViews = result.answer.youtubeViewCount
-    ? formatViewCount(result.answer.youtubeViewCount)
-    : null;
   const scoreBreakdown = [
     ["Base", snapshot.puzzle.scoring.base],
     ["Extra cues", -Math.max(0, result.stemsRevealed - 1) * snapshot.puzzle.scoring.extraStemPenalty],
@@ -83,26 +64,6 @@ export function ResultCard({ snapshot }: { snapshot: AttemptSnapshot }) {
         {result.answer.title}
       </h2>
       <p className="mt-1 text-base text-muted">{result.answer.artist}</p>
-
-      {(result.answer.releaseYear || youtubeViews) && (
-        <dl aria-label="Song details" className="mt-2 flex flex-wrap items-center justify-center gap-x-2 text-sm text-muted">
-          {result.answer.releaseYear ? (
-            <div className="inline-flex gap-1">
-              <dt>Released</dt>
-              <dd>{result.answer.releaseYear}</dd>
-            </div>
-          ) : null}
-          {result.answer.releaseYear && youtubeViews ? <span aria-hidden="true">·</span> : null}
-          {youtubeViews ? (
-            <div className="inline-flex gap-1">
-              <dt>YouTube video views</dt>
-              <dd title={`${youtubeViews.exact} YouTube video views`}>
-                {youtubeViews.compact}
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-      )}
 
       <p className="mt-4 font-display text-4xl font-semibold text-score tabular-nums">
         {result.score}<span className="ml-1 text-sm font-normal text-muted">/ 1,000</span>

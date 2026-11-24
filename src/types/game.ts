@@ -21,6 +21,8 @@ export type PublicPuzzle = {
   dateKey: string;
   nextRolloverAt: string;
   durationSeconds: number;
+  releaseYear?: number | null;
+  youtubeViewCount?: string | null;
   slots: InstrumentSlot[];
   scoring: ScoringRules;
 };

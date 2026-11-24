@@ -16,9 +16,14 @@ type Filters = {
   instrumentCount: string;
   completion: string;
   packSlug: string;
+  minimumViews: string;
 };
 
 const options = {
+  minimumViews: [
+    ["", "Any view count"],
+    ["100000000", "100 million+ views"],
+  ],
   genre: [
     ["", "All genres"],
     ["Alternative", "Alternative"],
@@ -105,6 +110,7 @@ export function PracticeSelector() {
     instrumentCount: "",
     completion: "ALL",
     packSlug: "",
+    minimumViews: "",
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -161,6 +167,7 @@ export function PracticeSelector() {
           ...(filters.instrumentCount ? { instrumentCount: Number(filters.instrumentCount) } : {}),
           ...(filters.completion !== "ALL" ? { completion: filters.completion } : {}),
           ...(filters.packSlug ? { packSlug: filters.packSlug } : {}),
+          ...(filters.minimumViews ? { minimumViews: Number(filters.minimumViews) } : {}),
         } : {}),
       });
       const payload = (await response.json().catch(() => null)) as AttemptSnapshot | { error?: { message?: string } } | null;
@@ -208,6 +215,7 @@ export function PracticeSelector() {
         </summary>
         <div className="border-t border-border py-6">
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <FilterSelect label="Minimum YouTube views" name="minimumViews" value={filters.minimumViews} values={options.minimumViews} onChange={updateFilter} />
             <FilterSelect label="Genre" name="genre" value={filters.genre} values={options.genre} onChange={updateFilter} />
             <FilterSelect label="Decade" name="decade" value={filters.decade} values={options.decade} onChange={updateFilter} />
             <FilterSelect label="Difficulty" name="difficulty" value={filters.difficulty} values={options.difficulty} onChange={updateFilter} />
