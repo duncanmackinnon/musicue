@@ -3,14 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  ChartNoAxesColumnIncreasing,
-  Disc3,
-  LibraryBig,
-  Radio,
-  UsersRound,
-  WifiOff,
-} from "lucide-react";
+import { WifiOff } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { useOnlineStatus } from "@/hooks/use-online-status";
@@ -19,11 +12,11 @@ import { SignalLogo } from "@/components/brand/signal-logo";
 import { SettingsSheet } from "@/components/settings/settings-sheet";
 
 const navItems = [
-  { href: "/play/today", label: "Today", icon: Radio },
-  { href: "/practice", label: "Practice", icon: Disc3 },
-  { href: "/packs", label: "Packs", icon: LibraryBig },
-  { href: "/party", label: "Party", icon: UsersRound },
-  { href: "/statistics", label: "Stats", icon: ChartNoAxesColumnIncreasing },
+  { href: "/play/today", label: "Today" },
+  { href: "/practice", label: "Practice" },
+  { href: "/packs", label: "Packs" },
+  { href: "/party", label: "Party" },
+  { href: "/statistics", label: "Stats" },
 ] as const;
 
 function ServiceWorkerRegistration() {
@@ -47,7 +40,10 @@ function OnlineBanner() {
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const gameFocused = pathname.startsWith("/play/") || pathname.startsWith("/party");
+  const gameFocused = pathname === "/" || pathname.startsWith("/play/") || pathname.startsWith("/party");
+  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
+    || (href === "/play/today" && pathname === "/")
+    || (href === "/practice" && pathname.startsWith("/play/practice/"));
 
   if (pathname.startsWith("/admin")) return <>{children}</>;
 
@@ -62,63 +58,48 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       <ServiceWorkerRegistration />
       <OnlineBanner />
 
-      <header className="sticky top-0 z-40 border-b border-border bg-background">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <header className="border-b border-border bg-background pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
           <SignalLogo />
-          {!gameFocused ? (
-            <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
-              {navItems.map(({ href, label }) => {
-                const active = pathname === href || pathname.startsWith(`${href}/`);
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "inline-flex min-h-12 items-center rounded-md px-3 text-sm font-bold transition-colors duration-[140ms] motion-reduce:transition-none",
-                      active ? "text-primary" : "text-muted hover:text-foreground",
-                    )}
-                  >
-                    {label}
-                  </Link>
-                );
-              })}
-            </nav>
-          ) : null}
-          <SettingsSheet />
-        </div>
-      </header>
-
-      <main id="main-content" tabIndex={-1} className={cn("mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8", gameFocused ? "pb-8 sm:pb-12" : "pb-28")}>
-        {children}
-      </main>
-
-      {!gameFocused && (
-        <nav
-          aria-label="Game navigation"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background pb-[max(env(safe-area-inset-bottom),0.35rem)] lg:hidden"
-        >
-          <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-1.5">
-            {navItems.map(({ href, icon: Icon, label }) => {
-              const active = pathname === href || pathname.startsWith(`${href}/`);
+          <nav aria-label="Primary navigation" className="hidden h-full items-center gap-5 sm:flex">
+            {navItems.map(({ href, label }) => {
+              const active = isActive(href);
               return (
                 <Link
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex min-h-14 flex-col items-center justify-center gap-1 rounded-md px-1 text-[0.7rem] font-bold transition-colors duration-[140ms] motion-reduce:transition-none",
-                    active ? "text-primary" : "text-muted hover:text-foreground",
+                    "inline-flex min-h-12 items-center border-b-2 px-1 text-sm font-bold transition-colors duration-[140ms] motion-reduce:transition-none",
+                    active ? "border-foreground text-foreground" : "border-transparent text-muted hover:text-foreground",
                   )}
                 >
-                  <Icon aria-hidden="true" className="size-5" strokeWidth={active ? 2.4 : 1.8} />
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+          <SettingsSheet />
+        </div>
+        <nav aria-label="Game navigation" className="border-t border-border sm:hidden">
+          <div className="mx-auto grid max-w-xl grid-cols-5 px-3">
+            {navItems.map(({ href, label }) => {
+              const active = isActive(href);
+              return (
+                <Link key={href} href={href} aria-current={active ? "page" : undefined}
+                  className={cn("flex min-h-11 items-center justify-center border-b-2 text-[0.8125rem] font-bold",
+                    active ? "border-foreground text-foreground" : "border-transparent text-muted hover:text-foreground")}>
                   {label}
                 </Link>
               );
             })}
           </div>
         </nav>
-      )}
+      </header>
+
+      <main id="main-content" tabIndex={-1} className={cn("mx-auto w-full max-w-5xl px-4 sm:px-6", gameFocused ? "pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-12" : "pb-16")}>
+        {children}
+      </main>
     </div>
   );
 }

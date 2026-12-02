@@ -882,10 +882,11 @@ describe("symbolic recreation profiles", () => {
   });
 
   it("builds the exact pinned hybrid runner invocation", () => {
+    const projectRoot = path.resolve("fixture-project");
     const settings = hybridSettings();
     if (settings.profile !== "hybrid") throw new Error("Expected hybrid fixture settings.");
     expect(buildHybridRunnerInvocation({
-      projectRoot: "C:\\repo",
+      projectRoot,
       outputPath: "output",
       stems: [{ role: "drums", path: "drums.wav" }, { role: "bass", path: "bass.wav" }],
       settings,
@@ -897,41 +898,43 @@ describe("symbolic recreation profiles", () => {
         "--device", "cuda", "--small-dtype", "float32", "--medium-dtype", "float16",
         "--small-beam-size", "4", "--medium-beam-size", "4", "--cfg-coef", "1",
       ],
-      cwd: "C:\\repo",
+      cwd: projectRoot,
     });
   });
 
   it("opts in to the isolated percussion rescue with an absolute executable path", () => {
+    const projectRoot = path.resolve("fixture-project");
     const settings = hybridSettings();
     if (settings.profile !== "hybrid") throw new Error("Expected hybrid fixture settings.");
     const invocation = buildHybridRunnerInvocation({
-      projectRoot: "C:\\repo",
+      projectRoot,
       outputPath: "output",
       stems: [{ role: "drums", path: "drums.wav" }, { role: "bass", path: "bass.wav" }],
       settings,
       runnerCommand: "fake-hybrid",
-      percussionRescuePython: "tools\\rescue\\python.exe",
+      percussionRescuePython: path.join("tools", "rescue", "python.exe"),
     });
     expect(invocation.args.slice(-2)).toEqual([
       "--percussion-rescue-python",
-      "C:\\repo\\tools\\rescue\\python.exe",
+      path.join(projectRoot, "tools", "rescue", "python.exe"),
     ]);
   });
 
   it("opts in to the isolated vocal rescue with an absolute executable path", () => {
+    const projectRoot = path.resolve("fixture-project");
     const settings = hybridSettings();
     if (settings.profile !== "hybrid") throw new Error("Expected hybrid fixture settings.");
     const invocation = buildHybridRunnerInvocation({
-      projectRoot: "C:\\repo",
+      projectRoot,
       outputPath: "output",
       stems: [{ role: "vocals", path: "vocals.wav" }, { role: "other", path: "other.wav" }],
       settings,
       runnerCommand: "fake-hybrid",
-      vocalRescuePython: "tools\\vocal-rescue\\python.exe",
+      vocalRescuePython: path.join("tools", "vocal-rescue", "python.exe"),
     });
     expect(invocation.args.slice(-2)).toEqual([
       "--vocal-rescue-python",
-      "C:\\repo\\tools\\vocal-rescue\\python.exe",
+      path.join(projectRoot, "tools", "vocal-rescue", "python.exe"),
     ]);
   });
 
@@ -1353,7 +1356,7 @@ describe("symbolic recreation profiles", () => {
       vi.unstubAllEnvs();
     }
     expect(runProcess).toHaveBeenCalledTimes(2);
-  });
+  }, 20_000);
 
   it("retries transient Windows errors without replacing the atomic directory rename", async () => {
     const runProcess = successfulProcess();

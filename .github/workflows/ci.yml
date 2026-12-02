@@ -34,6 +34,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -111,6 +113,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -165,6 +169,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -192,10 +198,9 @@ jobs:
 
       - name: Browser tests
         run: >-
-          pnpm test:e2e --
+          pnpm test:e2e
           --project=chromium
           --project=mobile-chromium
-          --pass-with-no-tests
 
       - name: Upload browser diagnostics
         if: failure()

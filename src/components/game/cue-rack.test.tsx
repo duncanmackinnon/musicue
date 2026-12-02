@@ -19,9 +19,9 @@ describe("CueRack", () => {
     expect(within(items[0]).getByText("Drum kit")).toBeVisible();
     expect(within(items[0]).getByText("New layer")).toBeVisible();
     expect(within(items[1]).getByText("Electric bass")).toBeVisible();
-    expect(within(items[1]).getByText("Locked")).toBeVisible();
+    expect(within(items[1]).getByText("Next cue")).toBeVisible();
     expect(within(items[2]).getByText("Piano")).toBeVisible();
-    expect(within(items[2]).getByText("Unavailable")).toBeVisible();
+    expect(within(items[2]).getByText("Locked")).toBeVisible();
   });
 
   it("marks the complete arrangement live after a terminal result", () => {

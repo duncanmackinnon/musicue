@@ -172,6 +172,7 @@ describe("private-library symbolic pilot", () => {
   });
 
   it("builds exact-duration ffmpeg and local runner invocations", () => {
+    const projectRoot = path.resolve("fixture-project");
     expect(buildFfmpegExcerptInvocation({
       command: "ffmpeg",
       sourcePath: "source.mp3",
@@ -179,7 +180,7 @@ describe("private-library symbolic pilot", () => {
       excerptStartSeconds: 35,
     }).args.join(" ")).toContain(`atrim=end_sample=${SYMBOLIC_PILOT_FRAME_COUNT}`);
     expect(buildSymbolicRunnerInvocation({
-      projectRoot: "C:\\repo",
+      projectRoot,
       inputPath: "input.wav",
       outputPath: "output",
       model: "small",
@@ -188,7 +189,7 @@ describe("private-library symbolic pilot", () => {
     })).toEqual({
       command: "musicue-transcribe",
       args: ["input.wav", "output", "--model", "small", "--device", "cuda"],
-      cwd: path.resolve("C:\\repo"),
+      cwd: projectRoot,
     });
   });
 

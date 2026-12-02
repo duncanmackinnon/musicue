@@ -62,7 +62,7 @@ export type HostedPrivateSourceCandidate = {
   catalogueApprovalFingerprint: string;
   sourceFingerprint: string;
   review: ApprovedCatalogueReview;
-  recreation: VerifiedHybridRecreation;
+  recreation: Pick<VerifiedHybridRecreation, "artifactFingerprint" | "stems">;
   hints: ReturnType<typeof genericPrivateLibraryHints>;
   blockers: HostedPrivateReadinessBlocker[];
 };
@@ -246,10 +246,12 @@ export function assertHostedPrivateApplyEnvironment(environment: Environment): v
   }
 
   const blobToken = environment.BLOB_READ_WRITE_TOKEN?.trim() ?? "";
-  if (!blobToken || looksLikePlaceholder(blobToken)) {
-    throw new Error("Hosted private apply requires an explicit BLOB_READ_WRITE_TOKEN.");
+  const oidcToken = environment.VERCEL_OIDC_TOKEN?.trim();
+  const storeId = environment.BLOB_STORE_ID?.trim();
+  if ((!blobToken || looksLikePlaceholder(blobToken)) && !(oidcToken && storeId)) {
+    throw new Error("Hosted private apply requires BLOB_READ_WRITE_TOKEN or Vercel OIDC with BLOB_STORE_ID.");
   }
-  if (environment.VERCEL_OIDC_TOKEN?.trim() || environment.BLOB_STORE_ID?.trim()) {
+  if (blobToken && (oidcToken || storeId)) {
     throw new Error(
       "Hosted private apply uses BLOB_READ_WRITE_TOKEN explicitly; remove OIDC Blob credentials from this profile.",
     );
@@ -298,7 +300,7 @@ export function hostedPrivateAssetId(storageKey: string): string {
   return `asset-${digest}`;
 }
 
-export function hostedPrivateBlobPutOptions(token: string): PutCommandOptions {
+export function hostedPrivateBlobPutOptions(token?: string): PutCommandOptions {
   return {
     access: "private",
     addRandomSuffix: false,
@@ -385,6 +387,7 @@ export type HostedPrivateManagedRevision = {
 
 export function planHostedPrivateRevisionReconciliation(input: {
   eligibleRevisionIds: readonly string[];
+  retainedDailyRevisionIds?: readonly string[];
   authoritativeFullRun: boolean;
   candidates: readonly HostedPrivateManagedRevision[];
 }): {
@@ -432,9 +435,13 @@ export function planHostedPrivateRevisionReconciliation(input: {
       .map((candidate) => candidate.id);
     return { playableRevisionIds, omittedManagedRevisionIds: [] };
   }
-  const eligible = new Set(successfulRevisionIds);
+  const retained = (input.retainedDailyRevisionIds ?? []).filter((id) => {
+    const candidate = managedById.get(id);
+    return candidate && isPlayable(candidate);
+  });
+  const eligible = new Set([...successfulRevisionIds, ...retained]);
   return {
-    playableRevisionIds: successfulRevisionIds,
+    playableRevisionIds: [...eligible],
     omittedManagedRevisionIds: managed
       .filter((candidate) => !eligible.has(candidate.id))
       .map((candidate) => candidate.id),
@@ -613,6 +620,14 @@ export async function planHostedPrivateLibrary(input: {
   });
   const selected = orderHostedPrivateCandidates(withLiveStatistics)
     .slice(0, input.limit ?? Number.POSITIVE_INFINITY);
+  return createHostedPrivateLibraryPlan(selected, authoritativeFullRun, readiness.report.summary);
+}
+
+export function createHostedPrivateLibraryPlan(
+  selected: readonly HostedPrivateCandidate[],
+  authoritativeFullRun: boolean,
+  readinessSummary: ProductionReadinessReport["summary"],
+): HostedPrivateLibraryPlan {
   if (selected.length === 0) {
     throw new Error("No catalogue-current, recreation-valid hosted-private candidates are available.");
   }
@@ -660,7 +675,7 @@ export async function planHostedPrivateLibrary(input: {
     authoritativeFullRun,
     planId: planFingerprint(items, authoritativeFullRun),
     generatedAt: new Date().toISOString(),
-    readinessSummary: readiness.report.summary,
+    readinessSummary,
     itemCount: items.length,
     assetCount: items.reduce((sum, item) => sum + item.assets.length, 0),
     totalAudioBytes: items.reduce(

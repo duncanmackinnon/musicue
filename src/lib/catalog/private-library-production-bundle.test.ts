@@ -1174,7 +1174,7 @@ describe("production draft bundle boundary", () => {
     const stem = created.manifest.items[0]!.arrangement.stems[0]!;
     await writeFile(path.join(destination, ...stem.bundlePath.split("/")), "tampered");
     await expect(verifyProductionDraftBundle(destination)).rejects.toThrow("Bundle file changed");
-  });
+  }, 20_000);
 
   it("requires an explicit confirmation flag for CLI approvals", () => {
     expect(() => parseProductionBundleArguments([

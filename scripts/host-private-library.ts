@@ -6,7 +6,7 @@ import { parseEnv } from "node:util";
 import {
   applyHostedPrivateLibrary,
   assertHostedPrivatePlanEnvironment,
-  planHostedPrivateLibrary,
+  type HostedPrivateLibraryPlan,
 } from "../src/lib/catalog/private-library-hosting";
 
 export type HostedPrivateCliArguments = {
@@ -15,11 +15,12 @@ export type HostedPrivateCliArguments = {
   environmentFile?: string;
   limit?: number;
   videoId?: string;
+  audio?: "humming";
 };
 
 const HELP = `Usage: pnpm library:host -- [plan|apply] --env-file <path> [options]
 
-Plan or resumably import catalogue-current, verified hybrid recreations into the
+Plan or resumably import catalogue-current reconstructed instruments and humming into the
 hosted operator-only private library. Plan is the default and never connects to
 PostgreSQL or Blob. Both modes refresh every selected video's current YouTube
 title and view count before any possible remote write.
@@ -28,6 +29,7 @@ Options:
   --env-file <path>   Required complete, ignored environment profile
   --limit <count>     Import only the first count after deterministic ordering
   --video-id <id>     Restrict the run to one exact 11-character YouTube ID
+  --audio humming    Reconstructed instruments and synthesized humming (default)
   --help              Show this help
 
 Apply writes PRIVATE arrangements, selectable unpublished revisions,
@@ -47,6 +49,12 @@ export function parseHostedPrivateCliArguments(
   for (let index = 0; index < values.length; index += 1) {
     const argument = values[index];
     if (argument === "--") continue;
+    if (argument === "--audio") {
+      if (parsed.audio || values[index + 1] !== "humming") throw new Error("Pass --audio humming at most once.");
+      parsed.audio = "humming";
+      index += 1;
+      continue;
+    }
     if (argument === "--help" || argument === "-h") {
       parsed.help = true;
       continue;
@@ -171,7 +179,7 @@ export function prepareHostedPrivateApplyEnvironment(
   }
 }
 
-function printPlan(plan: Awaited<ReturnType<typeof planHostedPrivateLibrary>>): void {
+function printPlan(plan: HostedPrivateLibraryPlan): void {
   const megabytes = plan.totalAudioBytes / (1024 * 1024);
   process.stdout.write(
     `Hosted-private plan ${plan.planId}: ${plan.itemCount} song(s), `
@@ -202,7 +210,8 @@ export async function hostPrivateLibraryFromCli(
   await loadExplicitHostedPrivateEnvironment(arguments_.environmentFile!);
   assertHostedPrivatePlanEnvironment(process.env);
   const { fetchYouTubeVideoStatistics } = await import("../src/lib/server/youtube");
-  const plan = await planHostedPrivateLibrary({
+  const { planHostedHumming } = await import("../src/lib/catalog/private-library-humming");
+  const plan = await planHostedHumming({
     videoId: arguments_.videoId,
     limit: arguments_.limit,
     fetchYouTubeStatistics: (videoId) => fetchYouTubeVideoStatistics(videoId, {

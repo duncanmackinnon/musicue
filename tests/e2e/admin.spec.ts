@@ -87,9 +87,11 @@ test.describe("protected administration", () => {
   test("rights blockers prevent publication, a valid original publishes, and schedule collisions return 409", async ({ page }) => {
     test.setTimeout(120_000);
     await login(page);
+    const headers = { origin: new URL(page.url()).origin };
     const suffix = `${Date.now()}-${test.info().project.name}`.toLocaleLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
 
     const blockedSongResponse = await page.request.post("/api/admin/catalog", {
+      headers,
       data: {
         title: `Unknown Rights ${suffix}`,
         artist: "E2E Fixture Artist",
@@ -104,6 +106,7 @@ test.describe("protected administration", () => {
     const ghostMediaPayload = arrangementPayload(blockedSong.id, false);
     ghostMediaPayload.stems[0]!.storageKey = `quarantine/e2e-${suffix}/ghost.wav`;
     const ghostMediaResponse = await page.request.post("/api/admin/arrangements", {
+      headers,
       data: ghostMediaPayload,
     });
     expect(ghostMediaResponse.status()).toBe(404);
@@ -112,11 +115,13 @@ test.describe("protected administration", () => {
     });
 
     const blockedArrangementResponse = await page.request.post("/api/admin/arrangements", {
+      headers,
       data: arrangementPayload(blockedSong.id, false),
     });
     expect(blockedArrangementResponse.status()).toBe(201);
     const blockedArrangement = await blockedArrangementResponse.json() as CreatedArrangement;
     const blockedPublish = await page.request.patch(`/api/admin/arrangements/${blockedArrangement.id}`, {
+      headers,
       data: { publish: true },
     });
     expect(blockedPublish.status()).toBe(422);
@@ -131,12 +136,13 @@ test.describe("protected administration", () => {
 
     const validTitle = `Original Signal ${suffix}`;
     const validSongResponse = await page.request.post("/api/admin/catalog", {
+      headers,
       data: {
         title: validTitle,
         artist: "E2E Fixture Artist",
         slug: `original-signal-${suffix}`,
         releaseYear: 2024,
-        youtubeVideoId: "testVideo01",
+        youtubeVideoId: randomUUID().replaceAll("-", "").slice(0, 11),
         genre: "Test",
         rights: {
           status: "ORIGINAL",
@@ -151,6 +157,7 @@ test.describe("protected administration", () => {
 
     try {
       const validArrangementResponse = await page.request.post("/api/admin/arrangements", {
+        headers,
         data: arrangementPayload(validSong.id, true, false),
       });
       expect(validArrangementResponse.status()).toBe(201);
@@ -177,6 +184,7 @@ test.describe("protected administration", () => {
       await expect(uploadedLayers.nth(0)).toContainText("stem 02 bass synth");
 
       const validPublish = await page.request.patch(`/api/admin/arrangements/${validArrangement.id}`, {
+        headers,
         data: { publish: true },
       });
       expect(validPublish.status()).toBe(200);
@@ -184,6 +192,7 @@ test.describe("protected administration", () => {
       expect(published.status).toBe("PUBLISHED");
 
       const immutableCatalogue = await page.request.patch(`/api/admin/catalog/${validSong.id}`, {
+        headers,
         data: {
           title: `${validTitle} altered`,
           answerVariants: ["A post-publication answer"],
@@ -211,6 +220,7 @@ test.describe("protected administration", () => {
       expect(publishedRevision, "The newly published revision should be schedulable").toBeDefined();
 
       const collision = await page.request.post("/api/admin/schedule", {
+        headers,
         data: {
           dateKey: occupied.dateKey,
           revisionId: publishedRevision!.id,

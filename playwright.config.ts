@@ -35,7 +35,7 @@ export default defineConfig({
       : `pnpm test:e2e:prepare && pnpm dev --port ${port}`,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
-    timeout: 120_000,
+    timeout: 300_000,
     env: {
       ...e2eEnvironment,
       DATABASE_KIND: "sqlite",

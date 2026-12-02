@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, ExternalLink, RotateCcw, Share2 } from "lucide-react";
 
 import type { AttemptSnapshot } from "@/types/game";
+import { formatScore } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 export function ResultCard({ snapshot }: { snapshot: AttemptSnapshot }) {
@@ -47,35 +48,39 @@ export function ResultCard({ snapshot }: { snapshot: AttemptSnapshot }) {
   ];
 
   return (
-    <section aria-labelledby="result-title" className="border-b border-border pb-6 text-center">
-      {result.answer.artworkUrl ? (
-        // Private artwork is served through an expiring same-origin grant.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={result.answer.artworkUrl}
-          alt={`${result.answer.title} cover artwork`}
-          referrerPolicy="no-referrer"
-          className="mx-auto size-20 rounded-xl border border-border object-cover"
-        />
-      ) : null}
-
-      <p className="mt-3 text-sm font-bold text-primary">{solved ? "Correct" : "Answer"}</p>
-      <h2 id="result-title" className="mt-1 font-display text-3xl font-semibold tracking-tight">
-        {result.answer.title}
-      </h2>
-      <p className="mt-1 text-base text-muted">{result.answer.artist}</p>
-
-      <p className="mt-4 font-display text-4xl font-semibold text-score tabular-nums">
-        {result.score}<span className="ml-1 text-sm font-normal text-muted">/ 1,000</span>
-      </p>
-      <p className="mt-2 text-sm text-muted">{summary.join(" · ")}</p>
+    <section aria-labelledby="result-title">
+      <div className="flex items-center gap-4">
+        {result.answer.artworkUrl ? (
+          // Private artwork is served through an expiring same-origin grant.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={result.answer.artworkUrl}
+            alt={`${result.answer.title} cover artwork`}
+            width={64}
+            height={64}
+            referrerPolicy="no-referrer"
+            className="hidden size-16 shrink-0 rounded-lg border border-border object-cover sm:block"
+          />
+        ) : null}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-primary">{solved ? "Correct" : "Answer"}</p>
+          <h2 id="result-title" className="mt-1 font-display text-2xl leading-tight font-semibold tracking-tight sm:text-[1.75rem]">
+            {result.answer.title}
+          </h2>
+          <p className="mt-1 text-sm text-muted">{result.answer.artist}</p>
+        </div>
+        <p className="shrink-0 text-right font-display text-3xl font-semibold text-score tabular-nums">
+          {formatScore(result.score)}<span className="mt-1 block text-[0.8125rem] font-normal text-muted">/ {formatScore(snapshot.puzzle.scoring.base)}</span>
+        </p>
+      </div>
+      <p className="mt-3 text-sm leading-6 text-muted">{summary.join(" · ")}</p>
 
       {typeof result.percentile === "number" ? (
         <p className="mt-2 text-sm text-muted">Higher than <strong className="text-foreground">{result.percentile}%</strong> of completed plays</p>
       ) : null}
 
-      <div className="mx-auto mt-5 grid max-w-md gap-2 sm:grid-cols-2">
-        <Button onClick={share}>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button variant="outline" onClick={share}>
           {copied ? <Check aria-hidden="true" className="size-4" /> : <Share2 aria-hidden="true" className="size-4" />}
           {copied ? "Copied" : "Share result"}
         </Button>
@@ -96,13 +101,13 @@ export function ResultCard({ snapshot }: { snapshot: AttemptSnapshot }) {
         )}
       </div>
 
-      <details className="mx-auto mt-4 max-w-md border-t border-border pt-3 text-left">
-        <summary className="flex min-h-12 cursor-pointer items-center py-2 text-sm font-bold text-muted">Score and share details</summary>
+      <details className="mt-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm text-muted hover:text-foreground">Score and share details</summary>
         <dl className="grid grid-cols-2 gap-x-5 gap-y-2 py-3 text-sm">
           {scoreBreakdown.map(([label, value]) => (
             <div key={label} className="flex items-center justify-between gap-2">
               <dt className="text-muted">{label}</dt>
-              <dd className="font-bold tabular-nums">{value > 0 ? value : value === 0 ? "—" : value}</dd>
+              <dd className="font-bold tabular-nums">{value}</dd>
             </div>
           ))}
         </dl>

@@ -62,7 +62,7 @@ export function GuessCombobox({
 
   const choose = (candidate: SearchCandidate) => {
     setSelected(candidate);
-    setQuery(candidate.display || `${candidate.title} — ${candidate.artist}`);
+    setQuery(`${candidate.title} · ${candidate.artist}`);
     setOpen(false);
   };
 
@@ -99,8 +99,8 @@ export function GuessCombobox({
   const showEmptyState = open && !disabled && hasSearchText && results.length === 0 && !searchError;
 
   return (
-    <form onSubmit={submit} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem]">
-      <label htmlFor={inputId} className="text-sm font-bold sm:col-span-2">Name that song</label>
+    <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+      <label htmlFor={inputId} className="col-span-2 mb-1 text-sm font-bold">Name that song</label>
       <div className="relative min-w-0">
         <input
           id={inputId}
@@ -126,7 +126,7 @@ export function GuessCombobox({
           }}
           onKeyDown={onKeyDown}
           placeholder="Song title or artist"
-          className="h-12 w-full rounded-[var(--radius-control)] border border-border-strong bg-background px-4 pr-11 text-base text-foreground placeholder:text-muted focus:border-focus disabled:opacity-50"
+          className="h-13 w-full rounded-[var(--radius-control)] border border-border-strong bg-background px-3.5 pr-10 text-base text-foreground placeholder:text-muted focus:border-focus disabled:opacity-50"
         />
         {searching && <LoaderCircle aria-label="Searching" className="absolute top-1/2 right-3.5 size-4 -translate-y-1/2 animate-spin text-primary" />}
         {!searching && selected && <Check aria-hidden="true" className="absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-primary" />}
@@ -168,14 +168,14 @@ export function GuessCombobox({
       <Button
         type="submit"
         aria-label="Submit guess"
-        className="w-full self-start"
+        className="h-13 min-w-20 self-start px-4 sm:min-w-24"
         disabled={disabled || loading || query.trim().length === 0}
       >
         {loading && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
         Guess
       </Button>
       {searchError && (
-        <p id={`${inputId}-status`} role="status" className="text-sm text-score sm:col-span-2">
+        <p id={`${inputId}-status`} role="status" className="col-span-2 text-sm text-score">
           {searchError}
         </p>
       )}

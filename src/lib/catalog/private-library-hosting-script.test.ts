@@ -55,6 +55,10 @@ describe("hosted private CLI", () => {
   });
 
   it("rejects ambiguous or malformed selection arguments", () => {
+    expect(() => parseHostedPrivateCliArguments(["--audio", "separated", "--env-file", "profile.env"]))
+      .toThrow("--audio humming");
+    expect(parseHostedPrivateCliArguments(["--audio", "humming", "--env-file", "profile.env"]).audio)
+      .toBe("humming");
     expect(() => parseHostedPrivateCliArguments([
       "plan",
       "apply",

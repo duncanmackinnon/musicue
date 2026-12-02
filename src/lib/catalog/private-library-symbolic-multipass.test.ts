@@ -195,8 +195,9 @@ describe("source-assisted symbolic recreation", () => {
   });
 
   it("builds one pinned runner call and a separate source-free render call", () => {
+    const projectRoot = path.resolve("fixture-project");
     const runner = buildMultipassRunnerInvocation({
-      projectRoot: "C:\\repo",
+      projectRoot,
       outputPath: "output",
       stems: [{ role: "drums", path: "drums.wav" }, { role: "bass", path: "bass.wav" }],
       settings: SETTINGS,
@@ -209,17 +210,17 @@ describe("source-assisted symbolic recreation", () => {
         "--model", "small", "--device", "cuda", "--dtype", "float32",
         "--beam-size", "4", "--cfg-coef", "1",
       ],
-      cwd: path.resolve("C:\\repo"),
+      cwd: projectRoot,
     });
     expect(buildSymbolicRenderInvocation({
-      projectRoot: "C:\\repo",
+      projectRoot,
       midiPath: "input.mid",
       outputPath: "rendered",
       rendererCommand: "fake-renderer",
     })).toEqual({
       command: "fake-renderer",
       args: ["input.mid", "rendered"],
-      cwd: path.resolve("C:\\repo"),
+      cwd: projectRoot,
     });
   });
 

@@ -31,11 +31,17 @@
 # misc
 .DS_Store
 *.pem
+*.key
+*.p12
+*.pfx
 /var/
 /prisma/dev.db*
 /prisma/ci.db*
 /graphify-out/
 /.agents/
+/.aws/
+/.codex/
+/anti-slop/
 /skills-lock.json
 
 # debug

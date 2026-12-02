@@ -37,7 +37,8 @@ test.describe("answer secrecy", () => {
     });
 
     await page.goto("/");
-    await page.getByRole("link", { name: "Play today" }).click();
+    await page.getByRole("link", { name: "Today", exact: true }).click();
+    await expect(page).toHaveURL(/\/play\/today$/u);
     await expect(page.getByRole("combobox", { name: "Name that song" })).toBeVisible();
 
     expectNoAnswerLeak(await page.content(), "active rendered HTML");
@@ -113,7 +114,7 @@ test.describe("keyboard and accessible presentation", () => {
   test("OS and in-game reduced-motion preferences both suppress animation", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    const duration = await page.getByRole("link", { name: "Play today" }).evaluate((element) =>
+    const duration = await page.getByRole("link", { name: "Today", exact: true }).evaluate((element) =>
       getComputedStyle(element).transitionDuration,
     );
     expect(Number.parseFloat(duration)).toBeLessThanOrEqual(0.001);
@@ -140,7 +141,7 @@ test.describe("keyboard and accessible presentation", () => {
       await page.setViewportSize(viewport);
       await page.goto("/");
       await expectNoHorizontalOverflow(page);
-      await expect(page.getByRole("link", { name: "Play today" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Today", exact: true })).toBeVisible();
     }
 
     await page.setViewportSize({ width: 320, height: 700 });

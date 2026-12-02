@@ -27,7 +27,7 @@
   --surface-raised: var(--stage-700);
   --surface-soft: var(--stage-850);
   --border: #272d37;
-  --border-strong: #39414e;
+  --border-strong: #596474;
   --muted: var(--ink-400);
   --primary: var(--mint-400);
   --primary-strong: var(--mint-500);
@@ -75,8 +75,13 @@
   --radius-hero: 0.875rem;
 }
 
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+}
+
 * {
-  border-color: var(--border);
   box-sizing: border-box;
 }
 

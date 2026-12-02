@@ -56,7 +56,7 @@ async function readAndHashStream(
 }
 
 class VercelHostedPrivateStorage implements HostedPrivateStorage {
-  constructor(private readonly token: string) {}
+  constructor(private readonly token?: string) {}
 
   async preflight(): Promise<void> {
     const { list } = await import("@vercel/blob");
@@ -274,7 +274,7 @@ async function ensureSong(
     sourceLabel: "Hosted operator private library",
     jurisdiction: null,
     creatorOwner: null,
-    arranger: "MusiCue symbolic recreation pipeline",
+    arranger: "MusiCue audio pipeline",
     rationale: "Private authenticated operator playback only; no public distribution rights are claimed.",
     licensor: null,
     evidence: JSON.stringify({
@@ -596,8 +596,13 @@ class PrismaHostedPrivateRepository implements HostedPrivateRepository {
           },
         },
       });
+      const activeDailyRows = await transaction.dailyPuzzle.findMany({
+        where: { dateKey: canonicalDate(), published: true, attempts: { some: {} } },
+        select: { revisionId: true },
+      });
       const reconciliation = planHostedPrivateRevisionReconciliation({
         eligibleRevisionIds: input.eligibleRevisionIds,
+        retainedDailyRevisionIds: activeDailyRows.map((row) => row.revisionId),
         authoritativeFullRun: input.authoritativeFullRun,
         candidates: candidates.map((revision) => ({
           id: revision.id,
@@ -727,7 +732,9 @@ export async function createHostedPrivateRuntime(
   environment: Record<string, string | undefined> = process.env,
 ): Promise<HostedPrivateRuntime> {
   const token = environment.BLOB_READ_WRITE_TOKEN?.trim();
-  if (!token) throw new Error("BLOB_READ_WRITE_TOKEN is required.");
+  if (!token && !(environment.VERCEL_OIDC_TOKEN && environment.BLOB_STORE_ID)) {
+    throw new Error("Blob credentials are required.");
+  }
   return {
     storage: new VercelHostedPrivateStorage(token),
     repository: new PrismaHostedPrivateRepository(),

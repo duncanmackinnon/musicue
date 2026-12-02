@@ -151,11 +151,17 @@ export async function getTodayPuzzle(
   if (existingPublished) return existingPublished;
 
   const eligibleRevisions = await db.arrangementRevision.findMany({
-    where: currentPlayerRevisionWhere(access),
-    select: { id: true },
-    orderBy: { id: "asc" },
+    where: { AND: [currentPlayerRevisionWhere(PUBLIC_PLAYER_ACCESS), { selectable: true }] },
+    select: { id: true, arrangement: { select: { songId: true } } },
+    orderBy: [{ revisionNumber: "desc" }, { id: "asc" }],
   });
   if (eligibleRevisions.length === 0) return null;
+  // Replacing an arrangement must not give the same song extra daily entries.
+  const songs = new Map<string, (typeof eligibleRevisions)[number]>();
+  for (const revision of eligibleRevisions) {
+    if (!songs.has(revision.arrangement.songId)) songs.set(revision.arrangement.songId, revision);
+  }
+  const songRevisions = [...songs.values()];
 
   const existingForDate = await db.dailyPuzzle.findUnique({
     where: { dateKey },
@@ -166,9 +172,9 @@ export async function getTodayPuzzle(
       _count: { select: { attempts: true } },
     },
   });
-  if (existingForDate?.published) return null;
+  if (existingForDate?.published && existingForDate._count.attempts > 0) return null;
 
-  const recentLimit = Math.min(14, Math.max(0, eligibleRevisions.length - 1));
+  const recentLimit = Math.max(0, songRevisions.length - 1);
   const recentRows = recentLimit > 0
     ? await db.dailyPuzzle.findMany({
         where: {
@@ -177,17 +183,17 @@ export async function getTodayPuzzle(
         },
         orderBy: { dateKey: "desc" },
         take: recentLimit,
-        select: { revisionId: true },
+        select: { revision: { select: { arrangement: { select: { songId: true } } } } },
       })
     : [];
-  const recentIds = new Set(recentRows.map((row) => row.revisionId));
-  const freshPool = eligibleRevisions.filter((revision) => !recentIds.has(revision.id));
-  const pool = freshPool.length > 0 ? freshPool : eligibleRevisions;
+  const recentSongs = new Set(recentRows.map((row) => row.revision.arrangement.songId));
+  const freshPool = songRevisions.filter((revision) => !recentSongs.has(revision.arrangement.songId));
+  const pool = freshPool.length > 0 ? freshPool : songRevisions;
   const digest = createHash("sha256").update(`rolling-daily:${dateKey}`).digest();
   const chosen = pool[digest.readUInt32BE(0) % pool.length];
   if (!chosen) return null;
 
-  if (existingForDate && !existingForDate.published && existingForDate._count.attempts === 0) {
+  if (existingForDate && existingForDate._count.attempts === 0) {
     const preScheduledEligible = eligibleRevisions.some(
       (revision) => revision.id === existingForDate.revisionId,
     );

@@ -211,6 +211,12 @@ describe("hosted private planning policy", () => {
       playableRevisionIds: [current.id],
       omittedManagedRevisionIds: [stale.id],
     });
+    expect(planHostedPrivateRevisionReconciliation({
+      eligibleRevisionIds: [current.id],
+      retainedDailyRevisionIds: [stale.id],
+      authoritativeFullRun: true,
+      candidates: [stale, current],
+    })).toEqual({ playableRevisionIds: [current.id, stale.id], omittedManagedRevisionIds: [] });
     expect(() => planHostedPrivateRevisionReconciliation({
       eligibleRevisionIds: [stale.id],
       authoritativeFullRun: true,
@@ -254,5 +260,16 @@ describe("hosted private apply environment", () => {
       ...valid,
       BLOB_READ_WRITE_TOKEN: undefined,
     })).toThrow("BLOB_READ_WRITE_TOKEN");
+    expect(() => assertHostedPrivateApplyEnvironment({
+      ...valid,
+      BLOB_READ_WRITE_TOKEN: undefined,
+      VERCEL_OIDC_TOKEN: "short-lived-project-token",
+      BLOB_STORE_ID: "store_musicue",
+    })).not.toThrow();
+    expect(() => assertHostedPrivateApplyEnvironment({
+      ...valid,
+      VERCEL_OIDC_TOKEN: "ambiguous-auth",
+      BLOB_STORE_ID: "store_musicue",
+    })).toThrow("remove OIDC");
   });
 });

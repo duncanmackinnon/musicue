@@ -1,10 +1,10 @@
 # MusiCue
 
-MusiCue is a mobile-first, anonymous music-guessing game. A puzzle starts with one synchronized instrument layer; the player can guess, request a hint, or reveal more of the arrangement. The repository contains the daily game, practice and packs, a local party mode, browser-local statistics, protected administration, and an installable PWA shell. A clean database starts empty; it can be populated through protected administration or with the opt-in private local library below.
+MusiCue is a mobile-first, anonymous music-guessing game. A puzzle starts with one synchronized instrument layer. The player can guess, request a hint, or reveal more of the arrangement. The repository contains the daily game, practice and packs, a local party mode, browser-local statistics, protected administration, and an installable PWA shell.
 
 > **Shortest setup path:** follow [LOCAL_SETUP.md](LOCAL_SETUP.md). It reduces local preparation to `pnpm setup:local`, the two inputs only you can provide, and `pnpm setup:content`.
 
-The application is designed for Next.js App Router on Vercel, Neon Postgres, and Vercel Private Blob. Local development uses SQLite and ignored filesystem media. It does not use player accounts or ship commercial recordings. The optional private catalogue separates operator-supplied local recordings into progressive WAV layers and never enters the public deployment path.
+The application is designed for Next.js App Router on Vercel, Neon Postgres, and Vercel Private Blob. Local development uses SQLite and filesystem media. The repository includes procedural audio generators for automated tests. Source recordings, generated catalogue audio, and live catalogue data live outside Git. A clean database starts empty and can be populated through protected administration. Before making an arrangement available to players, verify the rights for the song, recording, artwork, and any tools used to create the arrangement.
 
 ## Prerequisites
 
@@ -773,6 +773,45 @@ pnpm library:host -- plan --env-file .env.production-import.local
 pnpm library:host -- apply --env-file .env.production-import.local
 ```
 
+For reconstructed instruments with a neutral synthesized hum as the final cue, run `pnpm symbolic:vocal-rescue:setup` first on Windows. To use a different Python environment, set `MUSICUE_HUMMING_PYTHON` to an interpreter with NumPy, SciPy, SoundFile, and librosa installed.
+
+```powershell
+pnpm library:hum
+pnpm library:host -- plan --audio humming --env-file .env.production-import.local
+pnpm library:host -- apply --audio humming --env-file .env.production-import.local
+```
+
+Humming is the hosting default. The explicit `--audio humming` flag is optional.
+
+Run the symbolic recreation tests, including humming, with the locked toolchain and the humming dependency:
+
+```bash
+uv run --project tools/symbolic-recreation --locked --with librosa==0.10.2.post1 pytest tools/symbolic-recreation/tests
+```
+
+`library:hum` uses the existing verified MIDI renders for the instrumental cues.
+It extracts discrete pitch/timing events from the separated melody for analysis,
+then generates humming with fixed harmonic oscillators. No original recording
+samples, sung words, or singer model enter the output. The final cue is labelled
+“Hummed melody”. Role balancing makes this cue audible, and one common gain
+protects every progressive mix from clipping. The ignored output directory is
+`var/private-library/humming`; each artifact binds the renderer, backing,
+analysis, note events, and output hashes. Repeated runs verify completed outputs;
+stale outputs require inspection and a fresh directory. Hosting rechecks these
+bindings and current song identity before uploading. Technical checks do not
+replace listening review or change the existing rights records.
+
+Daily replenishment runs on demand after the explicit schedule ends. It selects
+one current revision per song and excludes the previous `song count - 1` daily
+entries, allowing the catalogue to cycle without running out of dates. A one-song
+catalogue still produces a daily game. Replacing an arrangement does not reset
+that song's repeat history.
+
+The default dev/build commands use Next.js's supported webpack builder. The
+SQLite Prisma adapter stays external so its nested native driver resolves
+through Node instead of being bundled. This avoids the observed Windows
+Turbopack worker failure and SQLite binding error.
+
 Add `--limit 1` for a resumable smoke import or `--video-id 0J2QdDbelmY` for one
 exact track. Filtered applies are deliberately additive: they keep every other
 existing managed playable revision in the pack and schedule. Only a successful,
@@ -795,7 +834,8 @@ rights stay `INTERNAL_TESTING`, and the production-draft source marker is kept.
 No missing listening or rights approval is fabricated, and ordinary public
 publication validation remains blocked. The
 `.env.production-import.example` profile is intentionally token-only: the
-command requires a static `BLOB_READ_WRITE_TOKEN` for this import (not OIDC)
+command accepts a static `BLOB_READ_WRITE_TOKEN` or a current Vercel
+`VERCEL_OIDC_TOKEN` with `BLOB_STORE_ID`
 plus the local `.env.local`
 `YOUTUBE_API_KEY` (or an explicit profile override), the strict
 Production provider guards and `PRIVATE_LIBRARY_MODE=false` in the explicit

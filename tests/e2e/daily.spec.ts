@@ -36,7 +36,7 @@ test.describe("daily attempt lifecycle", () => {
     await expect(page.getByRole("heading", { name: answer, exact: true })).toBeVisible();
     await expect(page.getByLabel("Song clues")).not.toBeVisible();
     await expect(page.getByLabel("Song details")).not.toBeVisible();
-    await expect(page.getByText("700", { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: answer }).getByText(/700\s*\/\s*1,000/u)).toBeVisible();
     await expect(
       page.getByRole("region", { name: answer }).locator("p").filter({ hasText: /1 miss/i }),
     ).toBeVisible();
@@ -77,7 +77,7 @@ test.describe("daily attempt lifecycle", () => {
     const giveUp = await clickAttemptAction(page, "Give up", "reveal");
     expect(giveUp.ok(), await giveUp.text()).toBeTruthy();
 
-    await expect(page.getByRole("heading", { name: /full mix/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Full mix", exact: true })).toBeVisible();
     await expect(page.getByText(/0\s*\/\s*1,000/)).toBeVisible();
     await expect(page.getByRole("list", { name: /^All \d+ layers available$/u })).toBeVisible();
   });

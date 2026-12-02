@@ -21,7 +21,7 @@ export function SongClues({ puzzle }: { puzzle: Pick<PublicPuzzle, "releaseYear"
   if (!puzzle.releaseYear && !youtubeViews) return null;
 
   return (
-    <dl aria-label="Song clues" className="mb-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted">
+    <dl aria-label="Song clues" className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.8125rem] text-muted">
       {puzzle.releaseYear ? (
         <div className="inline-flex gap-1">
           <dt>Released</dt>

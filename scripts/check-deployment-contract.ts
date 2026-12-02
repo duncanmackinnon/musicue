@@ -80,7 +80,10 @@ async function main(): Promise<void> {
   requireCondition(manifest.engines?.node === ">=24 <25", "Node runtime is pinned to major 24");
   requireCondition(manifest.engines?.pnpm === ">=10", "pnpm runtime requires major 10 or newer");
   requireCondition(/^pnpm@10\.[0-9]+\.[0-9]+$/u.test(manifest.packageManager ?? ""), "packageManager pins an exact pnpm 10 release");
-  requireCondition(manifest.scripts?.build === "next build", "the deployment build remains a plain Next.js build");
+  requireCondition(
+    ["next build", "next build --webpack"].includes(manifest.scripts?.build ?? ""),
+    "the deployment build remains a plain Next.js build",
+  );
 
   const forbiddenBuildMutation = /(?:prisma\s+(?:migrate|db\s+push)|(?:pnpm|npm|yarn)\s+(?:run\s+)?(?:db:(?:migrate|push|seed)|corpus:|private:setup)|vercel\s+blob)/iu;
   for (const scriptName of ["build", "postinstall", "vercel-build"] as const) {

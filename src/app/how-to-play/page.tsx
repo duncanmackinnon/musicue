@@ -36,22 +36,21 @@ const scoring = [
 
 export default function HowToPlayPage() {
   return (
-    <div className="mx-auto max-w-3xl py-12 sm:py-16">
+    <div className="mx-auto max-w-[46rem] py-7 sm:py-10">
       <header className="max-w-2xl">
-        <p className="text-sm font-bold text-primary">How to play</p>
-        <h1 className="text-balance mt-4 font-display text-4xl font-semibold tracking-[-0.045em] sm:text-5xl">
-          Listen. Guess. Reveal only what you need.
+        <h1 className="font-display text-[1.75rem] font-semibold tracking-tight sm:text-[2rem]">
+          How to play
         </h1>
-        <p className="mt-5 text-lg leading-8 text-muted">
-          Each layer adds one instrument to the same synchronized arrangement.
+        <p className="mt-3 leading-7 text-muted">
+          Start with one instrument. Guess the song, or add another cue for a lower score.
         </p>
-        <Button asChild size="lg" className="mt-7">
+        <Button asChild className="mt-5">
           <Link href="/play/today">Play today</Link>
         </Button>
       </header>
 
-      <section aria-labelledby="basics-title" className="mt-14">
-        <h2 id="basics-title" className="font-display text-2xl font-semibold tracking-tight">
+      <section aria-labelledby="basics-title" className="mt-9">
+        <h2 id="basics-title" className="font-display text-lg font-semibold">
           The basics
         </h2>
         <ol className="mt-5 border-y border-border">

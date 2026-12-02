@@ -29,12 +29,12 @@ describe("GuessCombobox", () => {
     expect(document.body).not.toHaveTextContent("accepted aliases");
 
     await user.keyboard("{ArrowDown}{Enter}");
-    expect(input).toHaveValue("Ode to Joy — L. van Beethoven");
+    expect(input).toHaveValue("Ode to Joy · L. van Beethoven");
     await user.click(screen.getByRole("button", { name: "Submit guess" }));
 
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledWith({
-        text: "Ode to Joy — L. van Beethoven",
+        text: "Ode to Joy · L. van Beethoven",
         candidateToken: "opaque-candidate",
       }),
     );

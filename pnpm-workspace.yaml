@@ -1,6 +1,16 @@
 packages:
   - .
 
+overrides:
+  'brace-expansion@1': ^1.1.20
+  'cross-spawn@7': ^7.1.2
+  'effect@3': ^3.22.1
+  'js-yaml@4': ^4.3.2
+  'nanoid@3': ^3.3.18
+  'source-map-js@1': ^1.2.2
+  'undici@8': ^8.12.2
+  '@vercel/cli-config>zod': ^4.6.6
+
 onlyBuiltDependencies:
   - '@prisma/engines'
   - better-sqlite3

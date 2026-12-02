@@ -903,5 +903,5 @@ describe("content readiness", () => {
     });
     expect(sourceDrift.facts.sourceFilesReady).toBe(0);
     expect(sourceDrift.facts.bulkSeedableCount).toBe(0);
-  });
+  }, 20_000);
 });

@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["better-sqlite3"],
+  serverExternalPackages: ["better-sqlite3", "@prisma/adapter-better-sqlite3"],
   typescript: {
     tsconfigPath: process.env.NODE_ENV === "production"
       ? "tsconfig.build.json"
